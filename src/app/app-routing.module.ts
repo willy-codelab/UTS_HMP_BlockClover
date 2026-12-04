@@ -69,14 +69,22 @@ const routes: Routes = [
       ),
   },
   {
+    path: 'offline',
+    loadChildren: () =>
+      import('./pages/offline/offline.module').then((m) => m.OfflinePageModule),
+  },
+  {
+    path: 'branches',
+    loadChildren: () =>
+      import('./pages/branches/branches.module').then(
+        (m) => m.BranchesPageModule,
+      ),
+  },
+  {
     path: '',
     loadChildren: () =>
       import('./tabs/tabs.module').then((m) => m.TabsPageModule),
-  },  {
-    path: 'offline',
-    loadChildren: () => import('./pages/offline/offline.module').then( m => m.OfflinePageModule)
   },
-
 ];
 @NgModule({
   imports: [

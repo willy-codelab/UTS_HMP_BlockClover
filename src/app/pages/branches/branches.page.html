@@ -1,0 +1,101 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/tabs/dashboard"></ion-back-button>
+    </ion-buttons>
+    <ion-title>Cabang SIMOBILE</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <main class="branches-content">
+    <div class="branch-actions">
+      <ion-button
+        (click)="locate()"
+        [disabled]="locating() || branches().length === 0"
+      >
+        <ion-spinner
+          *ngIf="locating()"
+          slot="start"
+          name="crescent"
+        ></ion-spinner>
+        {{ locating() ? 'Mencari lokasi...' : 'Gunakan Lokasi Saya' }}
+      </ion-button>
+
+      <ion-button
+        fill="outline"
+        (click)="loadBranches()"
+        [disabled]="loading()"
+      >
+        Muat Ulang Cabang
+      </ion-button>
+    </div>
+
+    <p *ngIf="locationError()" class="message" role="status">
+      {{ locationError() }}
+    </p>
+
+    <div
+      #mapContainer
+      class="branch-map"
+      role="region"
+      aria-label="Peta lokasi cabang SIMOBILE"
+    ></div>
+
+    <p *ngIf="mapError()" class="message" role="alert">{{ mapError() }}</p>
+
+    <p *ngIf="tileError()" class="message" role="status">
+      Gambar peta gagal dimuat. Alamat dan jam cabang dapat dibaca pada daftar.
+    </p>
+
+    <div *ngIf="loading()" class="loading-state" role="status">
+      <ion-spinner name="crescent"></ion-spinner>
+      <span>Memuat cabang...</span>
+    </div>
+
+    <div *ngIf="error()" class="message" role="alert">
+      <p>{{ error() }}</p>
+      <ion-button
+        fill="outline"
+        (click)="loadBranches()"
+        [disabled]="loading()"
+      >
+        Coba Lagi
+      </ion-button>
+    </div>
+
+    <section aria-labelledby="branch-list-title">
+      <h1 id="branch-list-title">Daftar Cabang</h1>
+
+      <p *ngIf="!loading() && !error() && branches().length === 0">
+        Belum ada cabang aktif.
+      </p>
+
+      <ion-list>
+        <ion-item
+          *ngFor="let branch of visibleBranches()"
+          button
+          detail
+          (click)="showBranch(branch)"
+        >
+          <ion-label class="ion-text-wrap">
+            <h2>{{ branch.name }}</h2>
+            <p>{{ branch.address }}</p>
+            <p>{{ branch.openingHours }}</p>
+            <p *ngIf="branch.distanceKm !== null">
+              {{ branch.distanceKm | number:'1.1-1' }} km garis lurus
+            </p>
+          </ion-label>
+
+          <ion-badge
+            *ngIf="branch.id === nearestId()"
+            slot="end"
+            color="primary"
+          >
+            Terdekat
+          </ion-badge>
+        </ion-item>
+      </ion-list>
+    </section>
+  </main>
+</ion-content>

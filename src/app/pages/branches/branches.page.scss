@@ -1,0 +1,75 @@
+.branches-content {
+  max-width: 1100px;
+  margin-inline: auto;
+  padding: 20px 16px 32px;
+}
+
+.branch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+
+  ion-button {
+    margin: 0;
+  }
+}
+
+.branch-map {
+  height: min(52vh, 440px);
+  min-height: 280px;
+  width: 100%;
+  border-radius: 16px;
+  background: #dfe7de;
+  z-index: 0;
+}
+
+.message {
+  padding: 12px 16px;
+  border-left: 4px solid var(--ion-color-warning);
+  border-radius: 8px;
+  background: var(--ion-card-background);
+  line-height: 1.6;
+}
+
+.loading-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 16px;
+}
+
+h1 {
+  margin: 24px 0 12px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+ion-list {
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+ion-item {
+  --padding-top: 8px;
+  --padding-bottom: 8px;
+
+  h2 {
+    font-weight: 600;
+  }
+
+  p {
+    margin-top: 6px;
+    line-height: 1.5;
+  }
+}
+
+@media (max-width: 480px) {
+  .branch-actions {
+    flex-direction: column;
+  }
+
+  .branch-map {
+    height: 340px;
+  }
+}

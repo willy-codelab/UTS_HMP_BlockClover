@@ -13,7 +13,9 @@
           "/manifest.webmanifest",
           "/assets/pwa/**",
           "/*.css",
-          "/*.js"
+          "/*.js",
+          "/assets/leaflet/**",
+          "/svg/location-outline.svg"
         ]
       }
     },

@@ -83,6 +83,23 @@
 
         <ion-menu-toggle autoHide="false">
           <ion-item
+            routerLink="/branches"
+            routerDirection="forward"
+            routerLinkActive="selected"
+            lines="none"
+            detail="false"
+          >
+            <ion-icon
+              name="location-outline"
+              slot="start"
+              aria-hidden="true"
+            ></ion-icon>
+            <ion-label>Cabang</ion-label>
+          </ion-item>
+        </ion-menu-toggle>
+
+        <ion-menu-toggle autoHide="false">
+          <ion-item
             routerLink="/settings"
             routerDirection="forward"
             routerLinkActive="selected"
