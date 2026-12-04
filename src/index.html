@@ -1,26 +1,87 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <title>SIMOBILE</title>
+    <base href="/" />
 
-<head>
-  <meta charset="utf-8" />
-  <title>Ionic App</title>
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="viewport"
+      content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="msapplication-tap-highlight" content="no" />
+    <meta name="theme-color" content="#174521" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
 
-  <base href="/" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="assets/pwa/icon-192.png" />
+    <link rel="apple-touch-icon" href="assets/pwa/icon-180.png" />
 
-  <meta name="color-scheme" content="light dark" />
-  <meta name="viewport" content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="format-detection" content="telephone=no" />
-  <meta name="msapplication-tap-highlight" content="no" />
+    <link
+      rel="apple-touch-startup-image"
+      href="assets/pwa/splash-750x1334.png"
+      media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="assets/pwa/splash-1170x2532.png"
+      media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="assets/pwa/splash-1179x2556.png"
+      media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
+    <link
+      rel="apple-touch-startup-image"
+      href="assets/pwa/splash-1290x2796.png"
+      media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+    />
 
-  <link rel="icon" type="image/png" href="assets/icon/favicon.png" />
+    <style>
+      .launch-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 0.5rem;
+        background: #174521;
+        color: #f7faf4;
+        font:
+          700 1.25rem system-ui,
+          sans-serif;
+      }
 
-  <!-- add to homescreen for ios -->
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
-</head>
+      app-root:not(:empty) + .launch-screen {
+        display: none;
+      }
+    </style>
+    <noscript>
+      <style>
+        .launch-screen {
+          display: none;
+        }
+      </style>
+    </noscript>
+  </head>
 
-<body>
-  <app-root></app-root>
-</body>
-
+  <body>
+    <app-root></app-root>
+    <div class="launch-screen" aria-hidden="true">
+      <img
+        src="assets/pwa/icon-maskable-512.png"
+        alt=""
+        width="112"
+        height="112"
+      />
+      <span>SIMOBILE</span>
+    </div>
+    <noscript>Aktifkan JavaScript untuk menggunakan SIMOBILE.</noscript>
+  </body>
 </html>

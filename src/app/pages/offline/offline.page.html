@@ -1,0 +1,15 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-title>SIMOBILE</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <section class="offline-message" aria-labelledby="offline-title">
+    <img src="assets/pwa/icon-192.png" alt="" width="72" height="72" />
+    <h1 id="offline-title">Katalog belum tersedia</h1>
+    <p>Hubungkan perangkat ke internet untuk memuat katalog SIMOBILE.</p>
+    <ion-button type="button" (click)="retry()">Coba Lagi</ion-button>
+    <p role="status">{{ status() }}</p>
+  </section>
+</ion-content>
