@@ -1,8 +1,9 @@
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Transaction } from '../../models/transaction.model';
+import { Transaction, TransactionLine } from '../../models/transaction.model';
 import { ProductService } from '../../services/product.service';
 import { TransactionService } from '../../services/transaction.service';
+import { createProductImageDataUrl } from '../../utils/product-image.util';
 
 @Component({
   selector: 'app-sales-report-detail',
@@ -12,6 +13,8 @@ import { TransactionService } from '../../services/transaction.service';
 })
 export class SalesReportDetailPage implements OnInit {
   transaction?: Transaction;
+
+  private readonly unavailableImageIds = new Set<number>();
 
   private readonly rupiahFormatter = new Intl.NumberFormat('id-ID', {
     style: 'currency',
@@ -34,10 +37,9 @@ export class SalesReportDetailPage implements OnInit {
   }
 
   private loadTransaction(): void {
+    this.unavailableImageIds.clear();
     const id = this.getRouteId();
-    this.transaction = id
-      ? this.transactionService.getById(id)
-      : undefined;
+    this.transaction = id ? this.transactionService.getById(id) : undefined;
   }
 
   formatRupiah(value: number): string {
@@ -55,9 +57,25 @@ export class SalesReportDetailPage implements OnInit {
     return this.productService.getById(productId)?.stock === 0;
   }
 
+  getProductImageUrl(line: TransactionLine): string {
+    const product = this.productService.getById(line.productId);
+
+    return product?.imageUrl && !this.unavailableImageIds.has(line.productId)
+      ? product.imageUrl
+      : createProductImageDataUrl({
+          id: line.productId,
+          name: line.productName,
+        });
+  }
+
+  onProductImageError(productId: number): void {
+    this.unavailableImageIds.add(productId);
+  }
+
   private getRouteId(): string | null {
-    for (const snapshot of
-      this.route.snapshot.pathFromRoot ?? [this.route.snapshot]) {
+    for (const snapshot of this.route.snapshot.pathFromRoot ?? [
+      this.route.snapshot,
+    ]) {
       const id = snapshot.paramMap.get('id');
 
       if (id) {

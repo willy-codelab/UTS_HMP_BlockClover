@@ -16,8 +16,14 @@
         <ion-card-title>{{ item.id }}</ion-card-title>
       </ion-card-header>
       <ion-card-content>
-        <div><span>Total penjualan</span><strong>{{ formatRupiah(item.total) }}</strong></div>
-        <div><span>Total keuntungan</span><strong class="profit">{{ formatRupiah(item.profit) }}</strong></div>
+        <div>
+          <span>Total penjualan</span
+          ><strong>{{ formatRupiah(item.total) }}</strong>
+        </div>
+        <div>
+          <span>Total keuntungan</span
+          ><strong class="profit">{{ formatRupiah(item.profit) }}</strong>
+        </div>
       </ion-card-content>
     </ion-card>
 
@@ -26,7 +32,15 @@
         <ion-label>Penjualan dan Keuntungan per Produk</ion-label>
       </ion-list-header>
 
-      <ion-item *ngFor="let line of item.lines">
+      <ion-item *ngFor="let line of item.lines" class="product-report-item">
+        <ion-thumbnail slot="start" class="product-thumbnail">
+          <img
+            [src]="getProductImageUrl(line)"
+            [alt]="line.productName"
+            loading="lazy"
+            (error)="onProductImageError(line.productId)"
+          />
+        </ion-thumbnail>
         <ion-label>
           <h2>
             {{ line.productName }}
