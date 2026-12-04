@@ -1,0 +1,60 @@
+{
+  "products": [
+    {
+      "id": 1,
+      "name": "Beras Ramos 5 kg",
+      "category": "Sembako",
+      "purchasePrice": 68000,
+      "sellingPrice": 75000,
+      "stock": 14,
+      "sold": 18
+    },
+    {
+      "id": 2,
+      "name": "Minyak Goreng 1 L",
+      "category": "Sembako",
+      "purchasePrice": 15500,
+      "sellingPrice": 18000,
+      "stock": 22,
+      "sold": 25
+    }
+  ],
+  "checkoutPayload": {
+    "branchId": 1,
+    "requestId": "03f67f4e-2b6b-4cc1-8b68-ff116dbeb838",
+    "items": [
+      { "productId": 1, "quantity": 1 },
+      { "productId": 2, "quantity": 2 }
+    ]
+  },
+  "transaction": {
+    "id": "1d4c3212-91b4-4c69-8cd9-84e26dc073bf",
+    "branchId": 1,
+    "createdAt": "2026-12-04T07:35:00.000Z",
+    "lines": [
+      {
+        "productId": 1,
+        "productName": "Beras Ramos 5 kg",
+        "purchasePrice": 68000,
+        "price": 75000,
+        "quantity": 1,
+        "subtotal": 75000,
+        "profit": 7000
+      },
+      {
+        "productId": 2,
+        "productName": "Minyak Goreng 1 L",
+        "purchasePrice": 15500,
+        "price": 18000,
+        "quantity": 2,
+        "subtotal": 36000,
+        "profit": 5000
+      }
+    ],
+    "total": 111000,
+    "profit": 12000
+  },
+  "stockConflict": {
+    "message": "Stok produk tidak cukup."
+  }
+}

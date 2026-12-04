@@ -1,0 +1,48 @@
+CREATE TABLE IF NOT EXISTS branches (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  address VARCHAR(255) NOT NULL,
+  opening_hours VARCHAR(120) NOT NULL,
+  latitude DECIMAL(9, 6) NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+  longitude DECIMAL(9, 6) NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+  is_active BOOLEAN NOT NULL DEFAULT TRUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS products (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  category VARCHAR(80) NOT NULL,
+  purchase_price INT UNSIGNED NOT NULL CHECK (purchase_price > 0),
+  selling_price INT UNSIGNED NOT NULL CHECK (selling_price > 0),
+  stock INT UNSIGNED NOT NULL DEFAULT 0,
+  sold INT UNSIGNED NOT NULL DEFAULT 0,
+  image_url VARCHAR(2048) NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS transactions (
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  branch_id INT UNSIGNED NOT NULL,
+  request_id VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  request_fingerprint CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  total BIGINT UNSIGNED NOT NULL CHECK (total <= 9007199254740991),
+  profit BIGINT NOT NULL CHECK (profit BETWEEN -9007199254740991 AND 9007199254740991),
+  UNIQUE KEY transactions_request_id_unique (request_id),
+  INDEX transactions_created_at_index (created_at, id),
+  FOREIGN KEY (branch_id) REFERENCES branches (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS transaction_lines (
+  transaction_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  product_id INT UNSIGNED NOT NULL,
+  product_name VARCHAR(120) NOT NULL,
+  purchase_price INT UNSIGNED NOT NULL,
+  price INT UNSIGNED NOT NULL,
+  quantity INT UNSIGNED NOT NULL CHECK (quantity > 0),
+  subtotal BIGINT UNSIGNED NOT NULL CHECK (subtotal <= 9007199254740991),
+  profit BIGINT NOT NULL CHECK (profit BETWEEN -9007199254740991 AND 9007199254740991),
+  PRIMARY KEY (transaction_id, product_id),
+  FOREIGN KEY (transaction_id) REFERENCES transactions (id),
+  FOREIGN KEY (product_id) REFERENCES products (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

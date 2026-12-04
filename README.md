@@ -262,6 +262,9 @@ npm run lint
 
 ## Penyimpanan Lokal
 
+Fondasi UAS dan kontrak untuk pengembangan API bersama tersedia di
+[panduan backend W1](backend/README.md).
+
 SIMOBILE belum menggunakan API atau backend eksternal.
 
 Data berikut disimpan secara lokal pada browser atau perangkat:
