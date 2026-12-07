@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
 import { Transaction } from '../../models/transaction.model';
 import { TransactionService } from '../../services/transaction.service';
@@ -12,6 +13,8 @@ import { ProductService } from '../../services/product.service';
 })
 export class TransactionDetailPage implements OnInit {
   transaction: Transaction | undefined;
+  isLoading = false;
+  errorMessage = '';
 
   private readonly rupiahFormatter = new Intl.NumberFormat('id-ID', {
     style: 'currency',
@@ -36,15 +39,22 @@ export class TransactionDetailPage implements OnInit {
   }
 
   ionViewWillEnter(): void {
-    this.loadTransaction();
+    void this.loadTransaction();
   }
 
-  private loadTransaction(): void {
+  private async loadTransaction(): Promise<void> {
     const id = this.getRouteId();
-
-    this.transaction = id
-      ? this.transactionService.getById(id)
-      : undefined;
+    this.isLoading = Boolean(id);
+    this.errorMessage = '';
+    if (!id) { this.transaction = undefined; this.isLoading = false; return; }
+    try {
+      this.transaction = await firstValueFrom(this.transactionService.getByIdFromServer(id));
+    } catch {
+      this.transaction = this.transactionService.getById(id);
+      this.errorMessage = this.transaction ? 'Detail server gagal dimuat. Menampilkan data terakhir.' : 'Transaksi tidak ditemukan.';
+    } finally {
+      this.isLoading = false;
+    }
   }
 
   formatRupiah(amount: number): string {

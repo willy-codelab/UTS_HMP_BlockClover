@@ -17,6 +17,8 @@ export class DashboardPage implements OnInit, OnDestroy {
   todayTotal = 0;
   todayProfit = 0;
   topProducts: Product[] = [];
+  isLoading = false;
+  errorMessage = '';
 
   private dataSubscription?: Subscription;
 
@@ -45,6 +47,18 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   ionViewWillEnter(): void {
     this.refreshSummary();
+    this.isLoading = true;
+    this.errorMessage = '';
+    this.transactionService.getAllFromServer().subscribe({
+      next: (transactions) => {
+        this.transactionService.syncFromServer(transactions);
+        this.isLoading = false;
+      },
+      error: () => {
+        this.errorMessage = 'Data server gagal dimuat. Menampilkan data terakhir.';
+        this.isLoading = false;
+      },
+    });
   }
 
   private refreshSummary(): void {

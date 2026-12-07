@@ -16,6 +16,8 @@ export class SalesReportPage implements OnInit, OnDestroy {
   dayGroups: TransactionDayGroup[] = [];
   todaySales = 0;
   todayProfit = 0;
+  isLoading = false;
+  errorMessage = '';
   private transactionSubscription?: Subscription;
 
   private readonly rupiahFormatter = new Intl.NumberFormat('id-ID', {
@@ -38,6 +40,18 @@ export class SalesReportPage implements OnInit, OnDestroy {
 
   ionViewWillEnter(): void {
     this.refreshReport();
+    this.isLoading = true;
+    this.errorMessage = '';
+    this.transactionService.getAllFromServer().subscribe({
+      next: (transactions) => {
+        this.transactionService.syncFromServer(transactions);
+        this.isLoading = false;
+      },
+      error: () => {
+        this.errorMessage = 'Laporan server gagal dimuat. Menampilkan data terakhir.';
+        this.isLoading = false;
+      },
+    });
   }
 
   formatRupiah(value: number): string {

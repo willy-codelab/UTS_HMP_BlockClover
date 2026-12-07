@@ -11,6 +11,7 @@ export interface TransactionLine {
 export interface Transaction {
   id: string;
   createdAt: string;
+  branchId?: number;
   lines: TransactionLine[];
   total: number;
   profit: number;

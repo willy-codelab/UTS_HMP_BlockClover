@@ -1,5 +1,6 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { Subscription } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import {
   Transaction,
   TransactionDayGroup,
@@ -15,6 +16,8 @@ import { TransactionService } from '../../services/transaction.service';
 export class TransactionsPage implements OnInit, OnDestroy {
   transactions: Transaction[] = [];
   dayGroups: TransactionDayGroup[] = [];
+  isLoading = false;
+  errorMessage = '';
   private transactionSubscription?: Subscription;
 
   private readonly rupiahFormatter = new Intl.NumberFormat('id-ID', {
@@ -44,9 +47,19 @@ export class TransactionsPage implements OnInit, OnDestroy {
     this.transactionSubscription?.unsubscribe();
   }
 
-  ionViewWillEnter(): void {
-    this.transactions = this.transactionService.getAll();
-    this.dayGroups = this.transactionService.getDailyGroups();
+  async ionViewWillEnter(): Promise<void> {
+    this.isLoading = true;
+    this.errorMessage = '';
+    try {
+      const serverTransactions = await firstValueFrom(this.transactionService.getAllFromServer());
+      this.transactionService.syncFromServer(serverTransactions);
+    } catch {
+      this.errorMessage = 'Riwayat server gagal dimuat. Menampilkan data terakhir.';
+    } finally {
+      this.transactions = this.transactionService.getAll();
+      this.dayGroups = this.transactionService.getDailyGroups();
+      this.isLoading = false;
+    }
   }
 
   formatRupiah(amount: number): string {

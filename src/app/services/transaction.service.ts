@@ -1,5 +1,6 @@
 import { inject, Service } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
+import { ApiTransaction, CheckoutPayload } from '../models/api.model';
 import { CartItem } from '../models/cart-item.model';
 import {
   Transaction,
@@ -7,16 +8,45 @@ import {
   TransactionLine,
 } from '../models/transaction.model';
 import { ProductService } from './product.service';
+import { ApiService } from './api.service';
 
 @Service()
 export class TransactionService {
   private readonly storageKey = 'simobile-transactions';
   private readonly productService = inject(ProductService);
+  private readonly apiService = inject(ApiService);
   private transactions: Transaction[] = this.loadTransactions();
   private readonly transactionsSubject = new BehaviorSubject<Transaction[]>(
     this.getAll(),
   );
   readonly transactions$ = this.transactionsSubject.asObservable();
+
+  getAllFromServer() {
+    return this.apiService.get<ApiTransaction[]>('transactions.php');
+  }
+
+  getByIdFromServer(id: string) {
+    return this.apiService.get<ApiTransaction>('transaction_detail.php', { id });
+  }
+
+  checkoutServer(items: CartItem[], branchId = 1, requestId = crypto.randomUUID()) {
+    const payload: CheckoutPayload = {
+      branchId,
+      requestId,
+      items: items.map((item) => ({ productId: item.product.id, quantity: item.quantity })),
+    };
+    const fields = new URLSearchParams();
+    fields.set('branchId', String(payload.branchId));
+    fields.set('requestId', payload.requestId);
+    fields.set('items', JSON.stringify(payload.items));
+    return this.apiService.post<ApiTransaction>('checkout.php', fields);
+  }
+
+  syncFromServer(transactions: Transaction[]): void {
+    this.transactions = transactions.map((transaction) => this.cloneTransaction(transaction));
+    this.persistTransactions(this.transactions);
+    this.publishTransactions();
+  }
 
   checkout(items: CartItem[]): Transaction | undefined {
     const groupedQuantities = new Map<number, number>();
@@ -74,6 +104,7 @@ export class TransactionService {
     const transaction: Transaction = {
       id: `trx-${Date.now()}-${this.transactions.length + 1}`,
       createdAt: new Date().toISOString(),
+      branchId: 1,
       lines,
       total: lines.reduce((total, line) => total + line.subtotal, 0),
       profit: lines.reduce((total, line) => total + line.profit, 0),
@@ -322,6 +353,9 @@ export class TransactionService {
     return {
       id: storedTransaction['id'] as string,
       createdAt: storedTransaction['createdAt'] as string,
+      branchId: typeof storedTransaction['branchId'] === 'number'
+        ? storedTransaction['branchId']
+        : undefined,
       lines,
       total: lines.reduce((total, line) => total + line.subtotal, 0),
       profit: lines.reduce((total, line) => total + line.profit, 0),
