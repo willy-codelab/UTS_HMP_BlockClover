@@ -1,4 +1,5 @@
-import { Component, OnInit } from '@angular/core';
+import { Component } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
 import { Transaction } from '../../models/transaction.model';
@@ -11,10 +12,11 @@ import { ProductService } from '../../services/product.service';
   styleUrls: ['./transactiondetails.page.scss'],
   standalone: false,
 })
-export class TransactionDetailPage implements OnInit {
+export class TransactionDetailPage {
   transaction: Transaction | undefined;
   isLoading = false;
   errorMessage = '';
+  isNotFound = false;
 
   private readonly rupiahFormatter = new Intl.NumberFormat('id-ID', {
     style: 'currency',
@@ -26,6 +28,7 @@ export class TransactionDetailPage implements OnInit {
   private readonly dateFormatter = new Intl.DateTimeFormat('id-ID', {
     dateStyle: 'full',
     timeStyle: 'short',
+    timeZone: 'Asia/Jakarta',
   });
 
   constructor(
@@ -34,24 +37,36 @@ export class TransactionDetailPage implements OnInit {
     private readonly productService: ProductService,
   ) {}
 
-  ngOnInit(): void {
-    this.loadTransaction();
-  }
-
-  ionViewWillEnter(): void {
-    void this.loadTransaction();
+  ionViewWillEnter(): Promise<void> {
+    return this.loadTransaction();
   }
 
   private async loadTransaction(): Promise<void> {
     const id = this.getRouteId();
     this.isLoading = Boolean(id);
     this.errorMessage = '';
-    if (!id) { this.transaction = undefined; this.isLoading = false; return; }
+    this.isNotFound = false;
+    if (!id) {
+      this.transaction = undefined;
+      this.isNotFound = true;
+      this.isLoading = false;
+      return;
+    }
+
+    const cachedTransaction = this.transactionService.getById(id);
+    this.transaction = cachedTransaction;
     try {
       this.transaction = await firstValueFrom(this.transactionService.getByIdFromServer(id));
-    } catch {
-      this.transaction = this.transactionService.getById(id);
-      this.errorMessage = this.transaction ? 'Detail server gagal dimuat. Menampilkan data terakhir.' : 'Transaksi tidak ditemukan.';
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 404) {
+        this.transaction = undefined;
+        this.isNotFound = true;
+        this.errorMessage = 'Transaksi tidak ditemukan di server.';
+      } else {
+        this.errorMessage = cachedTransaction
+          ? 'Detail server gagal dimuat. Menampilkan data terakhir.'
+          : 'Detail transaksi gagal dimuat dari server.';
+      }
     } finally {
       this.isLoading = false;
     }

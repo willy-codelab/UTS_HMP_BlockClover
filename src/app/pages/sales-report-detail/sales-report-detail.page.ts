@@ -1,5 +1,7 @@
-import { Component, OnInit } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { Transaction, TransactionLine } from '../../models/transaction.model';
 import { ProductService } from '../../services/product.service';
 import { TransactionService } from '../../services/transaction.service';
@@ -11,8 +13,11 @@ import { createProductImageDataUrl } from '../../utils/product-image.util';
   styleUrls: ['./sales-report-detail.page.scss'],
   standalone: false,
 })
-export class SalesReportDetailPage implements OnInit {
+export class SalesReportDetailPage {
   transaction?: Transaction;
+  isLoading = false;
+  errorMessage = '';
+  isNotFound = false;
 
   private readonly unavailableImageIds = new Set<number>();
 
@@ -28,18 +33,43 @@ export class SalesReportDetailPage implements OnInit {
     private readonly productService: ProductService,
   ) {}
 
-  ngOnInit(): void {
-    this.loadTransaction();
+  ionViewWillEnter(): Promise<void> {
+    return this.loadTransaction();
   }
 
-  ionViewWillEnter(): void {
-    this.loadTransaction();
-  }
-
-  private loadTransaction(): void {
+  private async loadTransaction(): Promise<void> {
     this.unavailableImageIds.clear();
     const id = this.getRouteId();
-    this.transaction = id ? this.transactionService.getById(id) : undefined;
+    this.errorMessage = '';
+    this.isNotFound = false;
+
+    if (!id) {
+      this.transaction = undefined;
+      this.isNotFound = true;
+      return;
+    }
+
+    const cachedTransaction = this.transactionService.getById(id);
+    this.transaction = cachedTransaction;
+    this.isLoading = true;
+
+    try {
+      this.transaction = await firstValueFrom(
+        this.transactionService.getByIdFromServer(id),
+      );
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 404) {
+        this.transaction = undefined;
+        this.isNotFound = true;
+        this.errorMessage = 'Transaksi tidak ditemukan di server.';
+      } else {
+        this.errorMessage = cachedTransaction
+          ? 'Detail server gagal dimuat. Menampilkan data terakhir.'
+          : 'Detail laporan gagal dimuat dari server.';
+      }
+    } finally {
+      this.isLoading = false;
+    }
   }
 
   formatRupiah(value: number): string {
@@ -50,6 +80,7 @@ export class SalesReportDetailPage implements OnInit {
     return new Intl.DateTimeFormat('id-ID', {
       dateStyle: 'full',
       timeStyle: 'short',
+      timeZone: 'Asia/Jakarta',
     }).format(new Date(value));
   }
 

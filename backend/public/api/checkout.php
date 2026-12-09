@@ -37,7 +37,7 @@ try {
     }
 
     $db->beginTransaction();
-    $branch = $db->prepare('SELECT id FROM branches WHERE id = :id AND is_active = TRUE FOR SHARE');
+    $branch = $db->prepare('SELECT id FROM branches WHERE id = :id AND is_active = TRUE FOR UPDATE');
     $branch->execute(['id' => $branchId]);
     if ($branch->fetch() === false) {
         $db->rollBack();
@@ -68,10 +68,14 @@ try {
     $insert = $db->prepare('INSERT INTO transactions (id, branch_id, request_id, request_fingerprint, total, profit) VALUES (:id, :branchId, :requestId, :fingerprint, :total, :profit)');
     $insert->execute(['id' => $transactionId, 'branchId' => $branchId, 'requestId' => $requestId, 'fingerprint' => $fingerprint, 'total' => $total, 'profit' => $profit]);
     $insertLine = $db->prepare('INSERT INTO transaction_lines (transaction_id, product_id, product_name, purchase_price, price, quantity, subtotal, profit) VALUES (:transactionId, :productId, :name, :purchasePrice, :price, :quantity, :subtotal, :profit)');
-    $update = $db->prepare('UPDATE products SET stock = stock - :quantity, sold = sold + :quantity WHERE id = :id');
+    $update = $db->prepare('UPDATE products SET stock = stock - :stockQuantity, sold = sold + :soldQuantity WHERE id = :id');
     foreach ($lines as [$product, $quantity, $subtotal, $lineProfit]) {
         $insertLine->execute(['transactionId' => $transactionId, 'productId' => $product['id'], 'name' => $product['name'], 'purchasePrice' => $product['purchase_price'], 'price' => $product['selling_price'], 'quantity' => $quantity, 'subtotal' => $subtotal, 'profit' => $lineProfit]);
-        $update->execute(['quantity' => $quantity, 'id' => $product['id']]);
+        $update->execute([
+            'stockQuantity' => $quantity,
+            'soldQuantity' => $quantity,
+            'id' => $product['id'],
+        ]);
     }
     $db->commit();
     sendJson(transactionPayload($db, $transactionId), 201);

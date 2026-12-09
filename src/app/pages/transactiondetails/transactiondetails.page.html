@@ -60,10 +60,16 @@
   </ng-container>
 
   <ng-template #notFound>
-    <div class="empty-state">
+    <div class="empty-state" *ngIf="isNotFound">
       <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
       <h2>Transaksi tidak ditemukan</h2>
       <p>ID transaksi tidak tersedia atau datanya sudah dihapus.</p>
+      <ion-button routerLink="/tabs/transactions">
+        Kembali ke Riwayat
+      </ion-button>
+    </div>
+    <div class="empty-state" *ngIf="!isNotFound && !isLoading">
+      <h2>Detail transaksi tidak dapat ditampilkan</h2>
       <ion-button routerLink="/tabs/transactions">
         Kembali ke Riwayat
       </ion-button>

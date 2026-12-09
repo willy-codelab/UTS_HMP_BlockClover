@@ -6,6 +6,7 @@ import {
   TransactionDayGroup,
 } from '../../models/transaction.model';
 import { TransactionService } from '../../services/transaction.service';
+import { formatJakartaDay } from '../../utils/transaction-date.util';
 
 @Component({
   selector: 'app-transactions',
@@ -30,6 +31,7 @@ export class TransactionsPage implements OnInit, OnDestroy {
   private readonly dateFormatter = new Intl.DateTimeFormat('id-ID', {
     dateStyle: 'medium',
     timeStyle: 'short',
+    timeZone: 'Asia/Jakarta',
   });
 
   constructor(private readonly transactionService: TransactionService) {}
@@ -71,9 +73,7 @@ export class TransactionsPage implements OnInit, OnDestroy {
   }
 
   formatDay(dateKey: string): string {
-    return new Intl.DateTimeFormat('id-ID', {
-      dateStyle: 'full',
-    }).format(new Date(`${dateKey}T12:00:00`));
+    return formatJakartaDay(dateKey);
   }
 
   getItemSummary(transaction: Transaction): string {

@@ -1,5 +1,5 @@
 import { inject, Service } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Observable } from 'rxjs';
 import { ApiTransaction, CheckoutPayload } from '../models/api.model';
 import { CartItem } from '../models/cart-item.model';
 import {
@@ -9,6 +9,7 @@ import {
 } from '../models/transaction.model';
 import { ProductService } from './product.service';
 import { ApiService } from './api.service';
+import { getJakartaDateKey } from '../utils/transaction-date.util';
 
 @Service()
 export class TransactionService {
@@ -21,15 +22,19 @@ export class TransactionService {
   );
   readonly transactions$ = this.transactionsSubject.asObservable();
 
-  getAllFromServer() {
+  getAllFromServer(): Observable<ApiTransaction[]> {
     return this.apiService.get<ApiTransaction[]>('transactions.php');
   }
 
-  getByIdFromServer(id: string) {
+  getByIdFromServer(id: string): Observable<ApiTransaction> {
     return this.apiService.get<ApiTransaction>('transaction_detail.php', { id });
   }
 
-  checkoutServer(items: CartItem[], branchId = 1, requestId = crypto.randomUUID()) {
+  checkoutServer(
+    items: CartItem[],
+    branchId = 1,
+    requestId: string = crypto.randomUUID(),
+  ): Observable<ApiTransaction> {
     const payload: CheckoutPayload = {
       branchId,
       requestId,
@@ -48,82 +53,16 @@ export class TransactionService {
     this.publishTransactions();
   }
 
-  checkout(items: CartItem[]): Transaction | undefined {
-    const groupedQuantities = new Map<number, number>();
-
-    for (const item of items) {
-      const productId = item.product?.id;
-      const quantity = item.quantity;
-
-      if (
-        !Number.isSafeInteger(productId) ||
-        !Number.isSafeInteger(quantity) ||
-        quantity <= 0
-      ) {
-        return undefined;
-      }
-
-      groupedQuantities.set(
-        productId,
-        (groupedQuantities.get(productId) ?? 0) + quantity
-      );
-    }
-
-    if (groupedQuantities.size === 0) {
-      return undefined;
-    }
-
-    // Validasi semua produk dan total stok sebelum mutasi apa pun.
-    for (const [productId, quantity] of groupedQuantities) {
-      const product = this.productService.getById(productId);
-
-      if (!product || product.stock < quantity) {
-        return undefined;
-      }
-    }
-
-    const lines: TransactionLine[] = Array.from(
-      groupedQuantities.entries(),
-      ([productId, quantity]) => {
-        const product = this.productService.getById(productId)!;
-        const price = product.sellingPrice;
-        const purchasePrice = product.purchasePrice;
-
-        return {
-          productId,
-          productName: product.name,
-          purchasePrice,
-          price,
-          quantity,
-          subtotal: price * quantity,
-          profit: (price - purchasePrice) * quantity,
-        };
-      }
+  recordServerTransaction(transaction: Transaction): void {
+    const updatedTransactions = [
+      this.cloneTransaction(transaction),
+      ...this.transactions.filter((item) => item.id !== transaction.id),
+    ].sort((first, second) =>
+      second.createdAt.localeCompare(first.createdAt),
     );
-
-    const transaction: Transaction = {
-      id: `trx-${Date.now()}-${this.transactions.length + 1}`,
-      createdAt: new Date().toISOString(),
-      branchId: 1,
-      lines,
-      total: lines.reduce((total, line) => total + line.subtotal, 0),
-      profit: lines.reduce((total, line) => total + line.profit, 0),
-    };
-
-    const nextTransactions = [transaction, ...this.transactions];
-
-    if (!this.persistTransactions(nextTransactions)) {
-      return undefined;
-    }
-
-    for (const line of lines) {
-      this.productService.reduceStock(line.productId, line.quantity);
-    }
-
-    this.transactions = nextTransactions;
+    this.transactions = updatedTransactions;
+    this.persistTransactions(this.transactions);
     this.publishTransactions();
-
-    return this.cloneTransaction(transaction);
   }
 
   getAll(): Transaction[] {
@@ -162,7 +101,7 @@ export class TransactionService {
     const groups = new Map<string, Transaction[]>();
 
     for (const transaction of this.getAll()) {
-      const dateKey = this.toLocalDateKey(transaction.createdAt);
+      const dateKey = this.toJakartaDateKey(transaction.createdAt);
       const transactions = groups.get(dateKey) ?? [];
       transactions.push(transaction);
       groups.set(dateKey, transactions);
@@ -260,16 +199,11 @@ export class TransactionService {
   }
 
   private isToday(dateValue: string): boolean {
-    return new Date(dateValue).toDateString() === new Date().toDateString();
+    return getJakartaDateKey(dateValue) === getJakartaDateKey(new Date().toISOString());
   }
 
-  private toLocalDateKey(dateValue: string): string {
-    const date = new Date(dateValue);
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-
-    return `${year}-${month}-${day}`;
+  private toJakartaDateKey(dateValue: string): string {
+    return getJakartaDateKey(dateValue);
   }
 
   private isStoredTransaction(value: unknown): boolean {

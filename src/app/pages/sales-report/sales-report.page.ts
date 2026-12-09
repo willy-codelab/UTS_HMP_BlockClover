@@ -5,6 +5,7 @@ import {
   TransactionDayGroup,
 } from '../../models/transaction.model';
 import { TransactionService } from '../../services/transaction.service';
+import { formatJakartaDay } from '../../utils/transaction-date.util';
 
 @Component({
   selector: 'app-sales-report',
@@ -59,15 +60,14 @@ export class SalesReportPage implements OnInit, OnDestroy {
   }
 
   formatDay(dateKey: string): string {
-    return new Intl.DateTimeFormat('id-ID', { dateStyle: 'full' }).format(
-      new Date(`${dateKey}T12:00:00`),
-    );
+    return formatJakartaDay(dateKey);
   }
 
   formatTime(dateValue: string): string {
     return new Intl.DateTimeFormat('id-ID', {
       hour: '2-digit',
       minute: '2-digit',
+      timeZone: 'Asia/Jakarta',
     }).format(new Date(dateValue));
   }
 

@@ -79,7 +79,10 @@ function transactionPayload(PDO $db, string $id): ?array
     return [
         'id' => $transaction['id'],
         'branchId' => (int) $transaction['branch_id'],
-        'createdAt' => gmdate('c', strtotime($transaction['created_at'])),
+        'createdAt' => (new DateTimeImmutable(
+            $transaction['created_at'],
+            new DateTimeZone('UTC'),
+        ))->format('Y-m-d\TH:i:s.v\Z'),
         'lines' => array_map(static fn (array $line): array => [
             'productId' => (int) $line['product_id'],
             'productName' => $line['product_name'],
