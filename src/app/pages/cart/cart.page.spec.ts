@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { ToastController } from '@ionic/angular/lazy';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { ApiTransaction } from '../../models/api.model';
@@ -177,6 +177,49 @@ describe('CartPage', () => {
     await component.checkout();
 
     expect(checkout.mock.calls[1][2]).toBe(firstRequestId);
+    expect(cartService.getItems()).toEqual([]);
+  });
+
+  it('prevents a duplicate submit while checkout is pending', async () => {
+    cartService.add(1);
+    component.ionViewWillEnter();
+
+    const response$ = new Subject<ApiTransaction>();
+    const checkout = vi
+      .spyOn(transactionService, 'checkoutServer')
+      .mockReturnValue(response$.asObservable());
+
+    const firstCheckout = component.checkout();
+    await Promise.resolve();
+
+    await component.checkout();
+
+    expect(component.isCheckingOut).toBe(true);
+    expect(checkout).toHaveBeenCalledTimes(1);
+
+    response$.next({
+      id: 'pending-test',
+      branchId: 1,
+      createdAt: new Date().toISOString(),
+      lines: [
+        {
+          productId: 1,
+          productName: 'Beras Ramos 5 kg',
+          purchasePrice: 68000,
+          price: 75000,
+          quantity: 1,
+          subtotal: 75000,
+          profit: 7000,
+        },
+      ],
+      total: 75000,
+      profit: 7000,
+    });
+    response$.complete();
+
+    await firstCheckout;
+
+    expect(component.isCheckingOut).toBe(false);
     expect(cartService.getItems()).toEqual([]);
   });
 });
