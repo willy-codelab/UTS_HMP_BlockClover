@@ -1,6 +1,10 @@
 import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { afterEach, vi } from 'vitest';
 
+import { ApiTransaction } from '../models/api.model';
 import { CartItem } from '../models/cart-item.model';
+import { ApiService } from './api.service';
 import { ProductService } from './product.service';
 import { TransactionService } from './transaction.service';
 
@@ -16,62 +20,8 @@ describe('TransactionService', () => {
     service = TestBed.inject(TransactionService);
   });
 
-  it('creates a transaction and updates product inventory', () => {
-    const product = productService.getById(1)!;
-    const items: CartItem[] = [
-      {
-        product: { ...product },
-        quantity: 2,
-        subtotal: product.sellingPrice * 2,
-      },
-    ];
-
-    const transaction = service.checkout(items);
-
-    expect(transaction?.total).toBe(150000);
-    expect(transaction?.profit).toBe(14000);
-    expect(transaction?.lines[0].purchasePrice).toBe(68000);
-    expect(transaction?.lines[0].profit).toBe(14000);
-    expect(service.getAll()).toHaveLength(1);
-    expect(service.getTodayCount()).toBe(1);
-    expect(service.getTodayTotal()).toBe(150000);
-    expect(service.getTodayProfit()).toBe(14000);
-    expect(productService.getById(1)?.stock).toBe(12);
-    expect(productService.getById(1)?.sold).toBe(20);
-  });
-
-  it('publishes a transaction immediately after checkout', () => {
-    const emittedCounts: number[] = [];
-    const subscription = service.transactions$.subscribe((transactions) => {
-      emittedCounts.push(transactions.length);
-    });
-    const product = productService.getById(2)!;
-
-    service.checkout([
-      {
-        product: { ...product },
-        quantity: 1,
-        subtotal: product.sellingPrice,
-      },
-    ]);
-
-    expect(emittedCounts).toEqual([0, 1]);
-    subscription.unsubscribe();
-  });
-
-  it('rejects a transaction when quantity exceeds stock', () => {
-    const product = productService.getById(1)!;
-    const items: CartItem[] = [
-      {
-        product: { ...product },
-        quantity: product.stock + 1,
-        subtotal: product.sellingPrice * (product.stock + 1),
-      },
-    ];
-
-    expect(service.checkout(items)).toBeUndefined();
-    expect(service.getAll()).toEqual([]);
-    expect(productService.getById(1)?.stock).toBe(14);
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('ignores invalid transaction data from local storage', () => {
@@ -86,5 +36,99 @@ describe('TransactionService', () => {
 
     expect(reloadedService.getAll()).toEqual([]);
     expect(reloadedService.getTodayCount()).toBe(0);
+  });
+
+  it('uses the server checkout contract with typed items and a stable request ID', () => {
+    const apiService = TestBed.inject(ApiService);
+    const product = productService.getById(1)!;
+    const transaction: ApiTransaction = {
+      id: '1d4c3212-91b4-4c69-8cd9-84e26dc073bf',
+      branchId: 1,
+      createdAt: new Date().toISOString(),
+      lines: [],
+      total: 0,
+      profit: 0,
+    };
+    const post = vi.spyOn(apiService, 'post').mockReturnValue(of(transaction));
+    const items: CartItem[] = [
+      { product, quantity: 2, subtotal: product.sellingPrice * 2 },
+    ];
+
+    service.checkoutServer(items, 2, 'retry-key').subscribe();
+
+    const fields = post.mock.calls[0][1];
+    expect(post).toHaveBeenCalledWith(
+      'checkout.php',
+      expect.any(URLSearchParams),
+    );
+    expect(fields.get('branchId')).toBe('2');
+    expect(fields.get('requestId')).toBe('retry-key');
+    expect(JSON.parse(fields.get('items')!)).toEqual([
+      { productId: 1, quantity: 2 },
+    ]);
+  });
+
+  it('groups server transactions by Asia/Jakarta date and retains profit snapshots', () => {
+    const previousDayTransaction: ApiTransaction = {
+      id: '2d4c3212-91b4-4c69-8cd9-84e26dc073bf',
+      branchId: 1,
+      createdAt: '2026-12-09T16:59:59.999Z',
+      lines: [
+        {
+          productId: 1,
+          productName: 'Nama pada hari sebelumnya',
+          purchasePrice: 68000,
+          price: 75000,
+          quantity: 1,
+          subtotal: 75000,
+          profit: 7000,
+        },
+      ],
+      total: 75000,
+      profit: 7000,
+    };
+    const transaction: ApiTransaction = {
+      id: '1d4c3212-91b4-4c69-8cd9-84e26dc073bf',
+      branchId: 1,
+      createdAt: '2026-12-09T17:00:00.000Z',
+      lines: [
+        {
+          productId: 1,
+          productName: 'Nama pada saat transaksi',
+          purchasePrice: 68000,
+          price: 75000,
+          quantity: 1,
+          subtotal: 75000,
+          profit: 7000,
+        },
+      ],
+      total: 75000,
+      profit: 7000,
+    };
+    service.syncFromServer([transaction, previousDayTransaction]);
+    vi.spyOn(productService, 'getById').mockReturnValue({
+      id: 1,
+      name: 'Produk diedit setelah transaksi',
+      category: 'Sembako',
+      purchasePrice: 74000,
+      sellingPrice: 80000,
+      stock: 10,
+      sold: 18,
+    });
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-09T17:00:00.000Z'));
+
+    const dayGroups = service.getDailyGroups();
+    const [dayGroup] = dayGroups;
+
+    expect(dayGroup.dateKey).toBe('2026-12-10');
+    expect(dayGroup.totalProfit).toBe(7000);
+    expect(dayGroups[1].dateKey).toBe('2026-12-09');
+    expect(service.getTodayCount()).toBe(1);
+    expect(service.getTodayTotal()).toBe(75000);
+    expect(dayGroup.transactions[0].lines[0].productName).toBe(
+      'Nama pada saat transaksi',
+    );
+    expect(dayGroup.transactions[0].lines[0].profit).toBe(7000);
   });
 });

@@ -1,13 +1,14 @@
-# SIMOBILE UAS W1
+# SIMOBILE UAS Backend
 
-Fondasi ini menyiapkan koneksi PHP/MySQL, skema bersama, kontrak API, dan satu
-endpoint referensi cabang. Katalog, transaksi, dan checkout pada UI tetap memakai
-alur UTS sampai integrasi branch fitur. Gunakan fixture untuk implementasi yang
-endpoint-nya masih dikerjakan.
+Backend menyediakan koneksi PHP/MySQL, endpoint cabang, dan endpoint transaksi
+serta checkout. Checkout pada aplikasi menggunakan server sebagai sumber
+kebenaran transaksi dan stok. Endpoint katalog tetap mengikuti integrasi branch
+katalog; gunakan fixture bila endpoint katalog belum tersedia pada branch Anda.
 
 ## Impor SQL lewat phpMyAdmin Laragon
 
-Gunakan MySQL 8.0.16+ serta PHP 8.1+ dengan ekstensi `pdo_mysql` dari Laragon.
+Gunakan MySQL 8.0.16+ atau MariaDB 10.4+ serta PHP 8.1+ dengan ekstensi
+`pdo_mysql`. Proyek ini telah diuji dengan MariaDB 10.4.32 pada XAMPP.
 Langkah impor memakai phpMyAdmin bawaan instalasi Anda.
 
 1. Buka Laragon, klik **Start All**, lalu buka **phpMyAdmin** dari menu MySQL.
@@ -65,7 +66,7 @@ Semua POST memakai `URLSearchParams` sebagai
 berisi contoh payload logis. Saat mengirim checkout, JSON-stringify field
 `items` sebelum memasukkannya ke `URLSearchParams`.
 
-| Status W1 | Metode dan endpoint | Field atau parameter | Respons sukses |
+| Pemilik | Metode dan endpoint | Field atau parameter | Respons sukses |
 | --- | --- | --- | --- |
 | Siap | GET `branches.php` | | `Branch[]` |
 | Dariel | GET `products.php` | | `Product[]` |
@@ -94,6 +95,12 @@ berisi contoh payload logis. Saat mengirim checkout, JSON-stringify field
   telah diurutkan dan digabung. Untuk retry dengan kunci dan payload sama,
   kembalikan transaksi tersimpan. Tangani race pada indeks unik dan rollback
   upaya kedua sebelum memuat transaksi yang sudah tersimpan.
+- **Client checkout.** `TransactionService.checkoutServer(items, branchId, requestId)`
+  mengembalikan `Observable<ApiTransaction>`. `items` berisi `CartItem[]`;
+  request dikirim sebagai form-urlencoded dengan `items` di-JSON-stringify.
+  Pertahankan `requestId` yang sama untuk retry dengan isi keranjang yang sama.
+  UI hanya menghapus keranjang setelah menerima transaksi sukses. Jika server
+  mengembalikan `{ message }`, tampilkan pesan itu dan pertahankan isi keranjang.
 - **Tanggal laporan.** Simpan waktu DB dalam UTC dan kirim `createdAt` dalam
   ISO 8601 berakhiran `Z`. Kelompokkan laporan menggunakan `Asia/Jakarta`.
 - **Cache Felix dan Dariel.** `CatalogCache.read()` mengembalikan
@@ -103,3 +110,29 @@ berisi contoh payload logis. Saat mengirim checkout, JSON-stringify field
 
 Contoh permintaan checkout, respons katalog, hasil checkout dua baris, dan
 respons gagal tersedia di [fixtures/api.json](fixtures/api.json).
+
+## Pemeriksaan checkout manual
+
+Setelah backend berjalan dan seed diimpor, gunakan permintaan yang sama dua kali.
+Retry kedua harus mengembalikan ID transaksi yang sama dan tidak mengurangi stok
+lagi.
+
+```powershell
+$checkout = @{
+    branchId = '1'
+    requestId = '3de8b278-913f-44f1-b7b5-31a23fc86638'
+    items = '[{"productId":1,"quantity":1},{"productId":2,"quantity":2}]'
+}
+$first = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/api/checkout.php -Body $checkout
+$retry = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/api/checkout.php -Body $checkout
+$first.id -eq $retry.id
+Invoke-RestMethod "http://127.0.0.1:8080/api/transaction_detail.php?id=$($first.id)"
+Invoke-RestMethod http://127.0.0.1:8080/api/transactions.php
+```
+
+Uji konflik payload dengan memakai `requestId` yang sama tetapi mengubah `items`;
+endpoint harus mengembalikan HTTP 409. Uji rollback stok dengan `requestId`
+baru dan quantity yang melebihi stok; endpoint juga harus mengembalikan HTTP 409.
+Pastikan stok dan jumlah transaksi di database tidak berubah setelah percobaan
+yang gagal. Pengujian ini memerlukan MySQL dengan skema dan seed yang sudah
+diimpor; `php -l` hanya memeriksa sintaks PHP, bukan perilaku database.

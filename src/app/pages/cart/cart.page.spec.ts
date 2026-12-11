@@ -1,7 +1,11 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { ToastController } from '@ionic/angular/lazy';
+import { of, throwError } from 'rxjs';
+import { vi } from 'vitest';
 
+import { ApiTransaction } from '../../models/api.model';
 import { CartService } from '../../services/cart.service';
 import { TransactionService } from '../../services/transaction.service';
 import { CartPage } from './cart.page';
@@ -97,31 +101,82 @@ describe('CartPage', () => {
   it('clears the cart after a successful checkout', async () => {
     cartService.add(1);
     component.ionViewWillEnter();
+    const transaction: ApiTransaction = {
+      id: '1d4c3212-91b4-4c69-8cd9-84e26dc073bf',
+      branchId: 1,
+      createdAt: new Date().toISOString(),
+      lines: [
+        {
+          productId: 1,
+          productName: 'Beras Ramos 5 kg',
+          purchasePrice: 68000,
+          price: 75000,
+          quantity: 1,
+          subtotal: 75000,
+          profit: 7000,
+        },
+      ],
+      total: 75000,
+      profit: 7000,
+    };
+    const checkout = vi
+      .spyOn(transactionService, 'checkoutServer')
+      .mockReturnValue(of(transaction));
 
     await component.checkout();
 
     expect(cartService.getItems()).toEqual([]);
     expect(transactionService.getAll()).toHaveLength(1);
+    expect(checkout).toHaveBeenCalledWith(
+      expect.any(Array),
+      1,
+      expect.any(String),
+    );
   });
 
-  it('keeps cart items when checkout is rejected', async () => {
+  it('keeps the cart and retries with the same request ID after a server error', async () => {
     cartService.add(1);
-
-    const rejectedTransactionService = {
-      checkout: () => undefined,
-    } as unknown as TransactionService;
-
-    component = new CartPage(
-      cartService,
-      rejectedTransactionService,
-      routerMock,
-      toastControllerMock,
-    );
     component.ionViewWillEnter();
+    const transaction: ApiTransaction = {
+      id: '1d4c3212-91b4-4c69-8cd9-84e26dc073bf',
+      branchId: 1,
+      createdAt: new Date().toISOString(),
+      lines: [
+        {
+          productId: 1,
+          productName: 'Beras Ramos 5 kg',
+          purchasePrice: 68000,
+          price: 75000,
+          quantity: 1,
+          subtotal: 75000,
+          profit: 7000,
+        },
+      ],
+      total: 75000,
+      profit: 7000,
+    };
+    const checkout = vi
+      .spyOn(transactionService, 'checkoutServer')
+      .mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: { message: 'Stok tidak mencukupi.' },
+            }),
+        ),
+      )
+      .mockReturnValueOnce(of(transaction));
+
+    await component.checkout();
+    const firstRequestId = checkout.mock.calls[0][2];
+
+    expect(component.errorMessage).toContain('Stok tidak mencukupi.');
+    expect(cartService.getItems()).toHaveLength(1);
 
     await component.checkout();
 
-    expect(component.errorMessage).toContain('Transaksi gagal');
-    expect(cartService.getItems()).toHaveLength(1);
+    expect(checkout.mock.calls[1][2]).toBe(firstRequestId);
+    expect(cartService.getItems()).toEqual([]);
   });
 });

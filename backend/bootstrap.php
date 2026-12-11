@@ -46,3 +46,53 @@ function requireMethod(string $method): void
         sendJson(['message' => 'Metode HTTP tidak didukung.'], 405);
     }
 }
+
+function requiredPostString(string $name, int $maxLength = 100): string
+{
+    $value = $_POST[$name] ?? null;
+    if (!is_string($value) || trim($value) === '' || strlen($value) > $maxLength) {
+        sendJson(['message' => "Field {$name} tidak valid."], 400);
+    }
+
+    return trim($value);
+}
+
+function transactionPayload(PDO $db, string $id): ?array
+{
+    $transactionStatement = $db->prepare(
+        'SELECT id, branch_id, created_at, total, profit
+         FROM transactions WHERE id = :id'
+    );
+    $transactionStatement->execute(['id' => $id]);
+    $transaction = $transactionStatement->fetch();
+
+    if ($transaction === false) {
+        return null;
+    }
+
+    $linesStatement = $db->prepare(
+        'SELECT product_id, product_name, purchase_price, price, quantity, subtotal, profit
+         FROM transaction_lines WHERE transaction_id = :id ORDER BY product_id'
+    );
+    $linesStatement->execute(['id' => $id]);
+
+    return [
+        'id' => $transaction['id'],
+        'branchId' => (int) $transaction['branch_id'],
+        'createdAt' => (new DateTimeImmutable(
+            $transaction['created_at'],
+            new DateTimeZone('UTC'),
+        ))->format('Y-m-d\TH:i:s.v\Z'),
+        'lines' => array_map(static fn (array $line): array => [
+            'productId' => (int) $line['product_id'],
+            'productName' => $line['product_name'],
+            'purchasePrice' => (int) $line['purchase_price'],
+            'price' => (int) $line['price'],
+            'quantity' => (int) $line['quantity'],
+            'subtotal' => (int) $line['subtotal'],
+            'profit' => (int) $line['profit'],
+        ], $linesStatement->fetchAll()),
+        'total' => (int) $transaction['total'],
+        'profit' => (int) $transaction['profit'],
+    ];
+}

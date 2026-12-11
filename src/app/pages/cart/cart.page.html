@@ -27,13 +27,6 @@
       <p>{{ errorMessage }}</p>
     </ion-text>
 
-    <ion-card color="warning" *ngIf="hasStockConflict">
-      <ion-card-content>
-        Stok berubah setelah produk masuk ke keranjang. Sesuaikan quantity sebelum
-        mengonfirmasi transaksi.
-      </ion-card-content>
-    </ion-card>
-
     <div class="empty-state" *ngIf="isCartEmpty">
       <ion-icon name="cart-outline"></ion-icon>
       <h2>Keranjang masih kosong</h2>
@@ -109,7 +102,7 @@
     <ion-button
       *ngIf="!isCartEmpty"
       expand="block"
-      [disabled]="hasStockConflict || isCheckingOut"
+      [disabled]="isCheckingOut"
       (click)="checkout()"
     >
       {{

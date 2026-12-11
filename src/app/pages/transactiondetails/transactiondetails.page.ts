@@ -1,4 +1,6 @@
-import { Component, OnInit } from '@angular/core';
+import { Component } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
 import { Transaction } from '../../models/transaction.model';
 import { TransactionService } from '../../services/transaction.service';
@@ -10,8 +12,11 @@ import { ProductService } from '../../services/product.service';
   styleUrls: ['./transactiondetails.page.scss'],
   standalone: false,
 })
-export class TransactionDetailPage implements OnInit {
+export class TransactionDetailPage {
   transaction: Transaction | undefined;
+  isLoading = false;
+  errorMessage = '';
+  isNotFound = false;
 
   private readonly rupiahFormatter = new Intl.NumberFormat('id-ID', {
     style: 'currency',
@@ -23,6 +28,7 @@ export class TransactionDetailPage implements OnInit {
   private readonly dateFormatter = new Intl.DateTimeFormat('id-ID', {
     dateStyle: 'full',
     timeStyle: 'short',
+    timeZone: 'Asia/Jakarta',
   });
 
   constructor(
@@ -31,20 +37,39 @@ export class TransactionDetailPage implements OnInit {
     private readonly productService: ProductService,
   ) {}
 
-  ngOnInit(): void {
-    this.loadTransaction();
+  ionViewWillEnter(): Promise<void> {
+    return this.loadTransaction();
   }
 
-  ionViewWillEnter(): void {
-    this.loadTransaction();
-  }
-
-  private loadTransaction(): void {
+  private async loadTransaction(): Promise<void> {
     const id = this.getRouteId();
+    this.isLoading = Boolean(id);
+    this.errorMessage = '';
+    this.isNotFound = false;
+    if (!id) {
+      this.transaction = undefined;
+      this.isNotFound = true;
+      this.isLoading = false;
+      return;
+    }
 
-    this.transaction = id
-      ? this.transactionService.getById(id)
-      : undefined;
+    const cachedTransaction = this.transactionService.getById(id);
+    this.transaction = cachedTransaction;
+    try {
+      this.transaction = await firstValueFrom(this.transactionService.getByIdFromServer(id));
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 404) {
+        this.transaction = undefined;
+        this.isNotFound = true;
+        this.errorMessage = 'Transaksi tidak ditemukan di server.';
+      } else {
+        this.errorMessage = cachedTransaction
+          ? 'Detail server gagal dimuat. Menampilkan data terakhir.'
+          : 'Detail transaksi gagal dimuat dari server.';
+      }
+    } finally {
+      this.isLoading = false;
+    }
   }
 
   formatRupiah(amount: number): string {

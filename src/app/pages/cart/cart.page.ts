@@ -5,8 +5,10 @@ import { CartService } from '../../services/cart.service';
 import { Router } from '@angular/router';
 import { ToastController } from '@ionic/angular/lazy';
 import { TransactionService } from '../../services/transaction.service';
-import { Subscription } from 'rxjs';
+import { ApiTransaction } from '../../models/api.model';
+import { firstValueFrom, Subscription } from 'rxjs';
 import { createProductImageDataUrl } from '../../utils/product-image.util';
+import { HttpErrorResponse } from '@angular/common/http';
 
 @Component({
   selector: 'app-cart',
@@ -31,6 +33,8 @@ export class CartPage implements OnInit, OnDestroy {
   private feedbackDismissTimer?: ReturnType<typeof setTimeout>;
   private errorFeedbackTimer?: ReturnType<typeof setTimeout>;
   private cartSubscription?: Subscription;
+  private pendingCheckoutKey?: string;
+  private pendingCheckoutRequestId?: string;
 
   constructor(
     private readonly cartService: CartService,
@@ -56,10 +60,6 @@ export class CartPage implements OnInit, OnDestroy {
 
   get isCartEmpty(): boolean {
     return this.items.length === 0;
-  }
-
-  get hasStockConflict(): boolean {
-    return this.items.some((item) => item.quantity > item.product.stock);
   }
 
   increase(item: CartItem): void {
@@ -134,51 +134,61 @@ export class CartPage implements OnInit, OnDestroy {
       return;
     }
 
-    if (cartSnapshot.some((item) => item.quantity > item.product.stock)) {
-      this.showError(
-        'Stok salah satu produk berubah. Perbarui quantity sebelum mengonfirmasi transaksi.'
-      );
+    const checkoutKey = this.getCheckoutKey(cartSnapshot);
+    let requestId = this.pendingCheckoutRequestId;
+    if (checkoutKey !== this.pendingCheckoutKey || !requestId) {
+      try {
+        requestId = globalThis.crypto.randomUUID();
+      } catch {
+        this.showError('ID checkout tidak dapat dibuat. Silakan coba lagi.');
+        return;
+      }
+      this.pendingCheckoutKey = checkoutKey;
+      this.pendingCheckoutRequestId = requestId;
+    }
+    if (!requestId) {
+      this.showError('ID checkout tidak dapat dibuat. Silakan coba lagi.');
       return;
     }
 
     this.isCheckingOut = true;
-
-    let transaction;
-
+    this.errorMessage = '';
+    let transaction: ApiTransaction;
     try {
-      transaction = this.transactionService.checkout(cartSnapshot);
-    } catch {
-      this.showError(
-        'Transaksi gagal disimpan. Keranjang tetap dipertahankan, silakan coba lagi.'
+      transaction = await firstValueFrom(
+        this.transactionService.checkoutServer(
+          cartSnapshot,
+          1,
+          requestId,
+        ),
       );
+    } catch (error) {
+      this.showError(this.getCheckoutErrorMessage(error));
       this.refreshCart();
       this.isCheckingOut = false;
       return;
     }
 
-    if (!transaction) {
-      this.showError(
-        'Transaksi gagal karena stok atau data produk sudah tidak valid. Keranjang tetap dipertahankan.'
-      );
-      this.refreshCart();
-      this.isCheckingOut = false;
-      return;
-    }
-
+    this.transactionService.recordServerTransaction(transaction);
+    this.pendingCheckoutKey = undefined;
+    this.pendingCheckoutRequestId = undefined;
     this.cartService.clear();
     this.refreshCart();
     void this.presentCheckoutSuccess(transaction.total);
+    this.isCheckingOut = false;
 
     try {
       const navigated = await this.router.navigateByUrl('/tabs/transactions');
-
       if (!navigated) {
         this.showFeedback(
-          'Transaksi berhasil dan telah masuk ke riwayat.'
+          'Transaksi berhasil. Buka Riwayat untuk melihat detailnya.'
         );
       }
-    } finally {
-      this.isCheckingOut = false;
+    } catch (error) {
+      this.showFeedback(
+        'Transaksi berhasil, tetapi halaman Riwayat tidak dapat dibuka.',
+      );
+      console.error('Gagal membuka riwayat setelah checkout.', error);
     }
   }
 
@@ -290,6 +300,37 @@ export class CartPage implements OnInit, OnDestroy {
     if (this.errorFeedbackTimer) {
       clearTimeout(this.errorFeedbackTimer);
     }
+  }
+
+  private getCheckoutKey(items: CartItem[]): string {
+    return JSON.stringify(
+      items
+        .map((item) => ({
+          productId: item.product.id,
+          quantity: item.quantity,
+        }))
+        .sort((first, second) => first.productId - second.productId),
+    );
+  }
+
+  private getCheckoutErrorMessage(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      const payload: unknown = error.error;
+      if (
+        typeof payload === 'object' &&
+        payload !== null &&
+        'message' in payload &&
+        typeof payload.message === 'string'
+      ) {
+        return payload.message;
+      }
+
+      return 'Checkout gagal terhubung ke server. Keranjang tetap dipertahankan; coba lagi.';
+    }
+
+    return error instanceof Error
+      ? error.message
+      : 'Checkout gagal. Keranjang tetap dipertahankan; coba lagi.';
   }
 
   private toMessage(error: unknown): string {

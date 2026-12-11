@@ -5,6 +5,7 @@ import {
   TransactionDayGroup,
 } from '../../models/transaction.model';
 import { TransactionService } from '../../services/transaction.service';
+import { formatJakartaDay } from '../../utils/transaction-date.util';
 
 @Component({
   selector: 'app-sales-report',
@@ -16,6 +17,8 @@ export class SalesReportPage implements OnInit, OnDestroy {
   dayGroups: TransactionDayGroup[] = [];
   todaySales = 0;
   todayProfit = 0;
+  isLoading = false;
+  errorMessage = '';
   private transactionSubscription?: Subscription;
 
   private readonly rupiahFormatter = new Intl.NumberFormat('id-ID', {
@@ -38,6 +41,18 @@ export class SalesReportPage implements OnInit, OnDestroy {
 
   ionViewWillEnter(): void {
     this.refreshReport();
+    this.isLoading = true;
+    this.errorMessage = '';
+    this.transactionService.getAllFromServer().subscribe({
+      next: (transactions) => {
+        this.transactionService.syncFromServer(transactions);
+        this.isLoading = false;
+      },
+      error: () => {
+        this.errorMessage = 'Laporan server gagal dimuat. Menampilkan data terakhir.';
+        this.isLoading = false;
+      },
+    });
   }
 
   formatRupiah(value: number): string {
@@ -45,15 +60,14 @@ export class SalesReportPage implements OnInit, OnDestroy {
   }
 
   formatDay(dateKey: string): string {
-    return new Intl.DateTimeFormat('id-ID', { dateStyle: 'full' }).format(
-      new Date(`${dateKey}T12:00:00`),
-    );
+    return formatJakartaDay(dateKey);
   }
 
   formatTime(dateValue: string): string {
     return new Intl.DateTimeFormat('id-ID', {
       hour: '2-digit',
       minute: '2-digit',
+      timeZone: 'Asia/Jakarta',
     }).format(new Date(dateValue));
   }
 
