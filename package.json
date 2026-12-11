@@ -22,6 +22,7 @@
     "@angular/router": "22.0.1",
     "@angular/service-worker": "22.0.1",
     "@ionic/angular": "^9.0.0",
+    "dexie": "^4.4.7",
     "ionicons": "^8.1.0",
     "leaflet": "^1.9.4",
     "rxjs": "~7.8.0",
