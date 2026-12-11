@@ -222,4 +222,35 @@ describe('CartPage', () => {
     expect(component.isCheckingOut).toBe(false);
     expect(cartService.getItems()).toEqual([]);
   });
+
+  it('uses the agreed default branch contract for server checkout', async () => {
+    cartService.add(1);
+    component.ionViewWillEnter();
+
+    const transaction: ApiTransaction = {
+      id: 'branch-contract-test',
+      branchId: 1,
+      createdAt: new Date().toISOString(),
+      lines: [
+        {
+          productId: 1,
+          productName: 'Beras Ramos 5 kg',
+          purchasePrice: 68000,
+          price: 75000,
+          quantity: 1,
+          subtotal: 75000,
+          profit: 7000,
+        },
+      ],
+      total: 75000,
+      profit: 7000,
+    };
+    const checkout = vi
+      .spyOn(transactionService, 'checkoutServer')
+      .mockReturnValue(of(transaction));
+
+    await component.checkout();
+
+    expect(checkout.mock.calls[0][1]).toBe(1);
+  });
 });
