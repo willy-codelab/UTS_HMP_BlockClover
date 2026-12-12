@@ -1,7 +1,11 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CartItem } from '../../models/cart-item.model';
 import { Product } from '../../models/product.model';
-import { CartService } from '../../services/cart.service';
+import {
+  CartCatalogPhase,
+  CartDraftIssue,
+  CartService,
+} from '../../services/cart.service';
 import { Router } from '@angular/router';
 import { ToastController } from '@ionic/angular/lazy';
 import { TransactionService } from '../../services/transaction.service';
@@ -25,6 +29,9 @@ export class CartPage implements OnInit, OnDestroy {
   feedbackActive = false;
   errorFeedbackActive = false;
   isCheckingOut = false;
+  catalogPhase: CartCatalogPhase = 'unavailable';
+  draftIssues: CartDraftIssue[] = [];
+  pendingDraftItemCount = 0;
 
   private cartHasLoaded = false;
   private readonly knownProductIds = new Set<number>();
@@ -44,6 +51,7 @@ export class CartPage implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    this.cartService.reconcileCatalog();
     this.cartSubscription = this.cartService.items$.subscribe(() => {
       this.refreshCart();
     });
@@ -59,7 +67,14 @@ export class CartPage implements OnInit, OnDestroy {
   }
 
   get isCartEmpty(): boolean {
-    return this.items.length === 0;
+    return this.pendingDraftItemCount === 0;
+  }
+
+  get hasStockConflict(): boolean {
+    return (
+      this.draftIssues.length > 0 ||
+      this.items.some((item) => item.quantity > item.product.stock)
+    );
   }
 
   increase(item: CartItem): void {
@@ -120,8 +135,23 @@ export class CartPage implements OnInit, OnDestroy {
     }
   }
 
+  removeDraftIssue(issue: CartDraftIssue): void {
+    if (this.cartService.remove(issue.productId)) {
+      this.showFeedback('Item draft dihapus dari keranjang.');
+    }
+  }
+
+  getDraftIssueMessage(issue: CartDraftIssue): string {
+    return this.cartService.getDraftIssueMessage(issue);
+  }
+
   async checkout(): Promise<void> {
     if (this.isCheckingOut) {
+      return;
+    }
+
+    if (this.catalogPhase === 'unavailable') {
+      this.showError('Katalog belum siap. Tunggu pemulihan draft selesai.');
       return;
     }
 
@@ -134,8 +164,16 @@ export class CartPage implements OnInit, OnDestroy {
       return;
     }
 
+    if (cartSnapshot.some((item) => item.quantity > item.product.stock)) {
+      this.showError(
+        'Stok salah satu produk berubah. Perbarui quantity sebelum mengonfirmasi transaksi.'
+      );
+      return;
+    }
+
     const checkoutKey = this.getCheckoutKey(cartSnapshot);
     let requestId = this.pendingCheckoutRequestId;
+
     if (checkoutKey !== this.pendingCheckoutKey || !requestId) {
       try {
         requestId = globalThis.crypto.randomUUID();
@@ -143,9 +181,11 @@ export class CartPage implements OnInit, OnDestroy {
         this.showError('ID checkout tidak dapat dibuat. Silakan coba lagi.');
         return;
       }
+
       this.pendingCheckoutKey = checkoutKey;
       this.pendingCheckoutRequestId = requestId;
     }
+
     if (!requestId) {
       this.showError('ID checkout tidak dapat dibuat. Silakan coba lagi.');
       return;
@@ -154,6 +194,7 @@ export class CartPage implements OnInit, OnDestroy {
     this.isCheckingOut = true;
     this.errorMessage = '';
     let transaction: ApiTransaction;
+
     try {
       transaction = await firstValueFrom(
         this.transactionService.checkoutServer(
@@ -179,10 +220,9 @@ export class CartPage implements OnInit, OnDestroy {
 
     try {
       const navigated = await this.router.navigateByUrl('/tabs/transactions');
+
       if (!navigated) {
-        this.showFeedback(
-          'Transaksi berhasil. Buka Riwayat untuk melihat detailnya.'
-        );
+        this.showFeedback('Transaksi berhasil. Buka Riwayat untuk melihat detailnya.');
       }
     } catch (error) {
       this.showFeedback(
@@ -215,6 +255,7 @@ export class CartPage implements OnInit, OnDestroy {
   }
 
   private refreshCart(): void {
+    const draftStatus = this.cartService.getDraftStatus();
     const nextItems = this.cartService.getItems();
     const addedItems = this.cartHasLoaded
       ? nextItems.filter((item) => !this.knownProductIds.has(item.product.id))
@@ -222,6 +263,9 @@ export class CartPage implements OnInit, OnDestroy {
 
     this.items = nextItems;
     this.total = this.cartService.getTotal();
+    this.catalogPhase = draftStatus.phase;
+    this.pendingDraftItemCount = draftStatus.pendingItemCount;
+    this.draftIssues = draftStatus.issues;
 
     this.knownProductIds.clear();
     this.items.forEach((item) => this.knownProductIds.add(item.product.id));
@@ -249,6 +293,38 @@ export class CartPage implements OnInit, OnDestroy {
     } catch {
       this.showFeedback('Transaksi berhasil dicatat.');
     }
+  }
+
+  private getCheckoutErrorMessage(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      const payload: unknown = error.error;
+
+      if (
+        typeof payload === 'object' &&
+        payload !== null &&
+        'message' in payload &&
+        typeof payload.message === 'string'
+      ) {
+        return payload.message;
+      }
+
+      return 'Checkout gagal terhubung ke server. Keranjang tetap dipertahankan; coba lagi.';
+    }
+
+    return error instanceof Error
+      ? error.message
+      : 'Checkout gagal. Keranjang tetap dipertahankan; coba lagi.';
+  }
+
+  private getCheckoutKey(items: CartItem[]): string {
+    return JSON.stringify(
+      items
+        .map((item) => ({
+          productId: item.product.id,
+          quantity: item.quantity,
+        }))
+        .sort((first, second) => first.productId - second.productId),
+    );
   }
 
   private showFeedback(message: string, productId: number | null = null): void {
@@ -300,37 +376,6 @@ export class CartPage implements OnInit, OnDestroy {
     if (this.errorFeedbackTimer) {
       clearTimeout(this.errorFeedbackTimer);
     }
-  }
-
-  private getCheckoutKey(items: CartItem[]): string {
-    return JSON.stringify(
-      items
-        .map((item) => ({
-          productId: item.product.id,
-          quantity: item.quantity,
-        }))
-        .sort((first, second) => first.productId - second.productId),
-    );
-  }
-
-  private getCheckoutErrorMessage(error: unknown): string {
-    if (error instanceof HttpErrorResponse) {
-      const payload: unknown = error.error;
-      if (
-        typeof payload === 'object' &&
-        payload !== null &&
-        'message' in payload &&
-        typeof payload.message === 'string'
-      ) {
-        return payload.message;
-      }
-
-      return 'Checkout gagal terhubung ke server. Keranjang tetap dipertahankan; coba lagi.';
-    }
-
-    return error instanceof Error
-      ? error.message
-      : 'Checkout gagal. Keranjang tetap dipertahankan; coba lagi.';
   }
 
   private toMessage(error: unknown): string {

@@ -27,6 +27,45 @@
       <p>{{ errorMessage }}</p>
     </ion-text>
 
+    <ion-card
+      color="medium"
+      *ngIf="catalogPhase === 'unavailable' && pendingDraftItemCount > 0"
+    >
+      <ion-card-content>
+        Memulihkan {{ pendingDraftItemCount }} item draft. Menunggu katalog tersedia.
+      </ion-card-content>
+    </ion-card>
+
+    <ion-card
+      color="warning"
+      *ngIf="catalogPhase === 'ready' && draftIssues.length > 0"
+    >
+      <ion-card-header>
+        <ion-card-title>Draft perlu diperbaiki</ion-card-title>
+      </ion-card-header>
+
+      <ion-list>
+        <ion-item *ngFor="let issue of draftIssues">
+          <ion-label>{{ getDraftIssueMessage(issue) }}</ion-label>
+          <ion-button
+            fill="clear"
+            color="danger"
+            slot="end"
+            (click)="removeDraftIssue(issue)"
+          >
+            Hapus
+          </ion-button>
+        </ion-item>
+      </ion-list>
+    </ion-card>
+
+    <ion-card color="warning" *ngIf="hasStockConflict">
+      <ion-card-content>
+        Stok berubah setelah produk masuk ke keranjang. Sesuaikan quantity sebelum
+        mengonfirmasi transaksi.
+      </ion-card-content>
+    </ion-card>
+
     <div class="empty-state" *ngIf="isCartEmpty">
       <ion-icon name="cart-outline"></ion-icon>
       <h2>Keranjang masih kosong</h2>
@@ -34,7 +73,7 @@
       <ion-button routerLink="/tabs/products">Lihat Produk</ion-button>
     </div>
 
-    <ion-list *ngIf="!isCartEmpty">
+    <ion-list *ngIf="items.length > 0">
       <ion-item *ngFor="let item of items; trackBy: trackByProductId" [class.item-feedback]="feedbackProductId === item.product.id && feedbackActive">
         <ion-thumbnail slot="start">
           <img
@@ -102,7 +141,7 @@
     <ion-button
       *ngIf="!isCartEmpty"
       expand="block"
-      [disabled]="isCheckingOut"
+      [disabled]="hasStockConflict || isCheckingOut"
       (click)="checkout()"
     >
       {{
