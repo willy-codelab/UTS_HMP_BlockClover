@@ -27,7 +27,7 @@ export class ProductsPage implements OnInit, OnDestroy {
   });
 
   constructor(
-    private readonly productService: ProductService,
+    readonly productService: ProductService,
     private readonly cartService: CartService,
     private readonly toastController: ToastController,
   ) {}

@@ -1,4 +1,5 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ProductPayload } from '../../models/product.model';
@@ -13,6 +14,8 @@ import { ProductService } from '../../services/product.service';
 export class ProductFormPage implements OnInit {
   isEditMode = false;
   productNotFound = false;
+  readonly saving = signal(false);
+  readonly saveError = signal('');
   private productId: number | null = null;
 
   readonly productForm = this.formBuilder.nonNullable.group({
@@ -80,7 +83,8 @@ export class ProductFormPage implements OnInit {
     });
   }
 
-  submit(): void {
+  async submit(): Promise<void> {
+    if (this.saving()) return;
     if (this.productNotFound || this.productForm.invalid) {
       this.productForm.markAllAsTouched();
       return;
@@ -96,21 +100,29 @@ export class ProductFormPage implements OnInit {
       imageUrl: value.imageUrl.trim() || undefined,
     };
 
-    if (this.isEditMode) {
-      if (this.productId === null) {
-        this.productNotFound = true;
-        return;
+    this.saving.set(true);
+    this.saveError.set('');
+    try {
+      if (this.isEditMode) {
+        if (this.productId === null) {
+          this.productNotFound = true;
+          return;
+        }
+        await this.productService.update(this.productId, payload);
+      } else {
+        await this.productService.add(payload);
       }
-
-      const updated = this.productService.update(this.productId, payload);
-      if (!updated) {
-        this.productNotFound = true;
-        return;
+      await this.router.navigateByUrl('/tabs/products');
+    } catch (error) {
+      let message = 'Produk gagal disimpan. Isian tetap tersedia.';
+      if (error instanceof HttpErrorResponse && typeof error.error?.message === 'string') {
+        message = error.error.message;
+      } else if (error instanceof Error) {
+        message = error.message;
       }
-    } else {
-      this.productService.add(payload);
+      this.saveError.set(message);
+    } finally {
+      this.saving.set(false);
     }
-
-    void this.router.navigateByUrl('/tabs/products');
   }
 }

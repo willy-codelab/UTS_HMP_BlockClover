@@ -1,6 +1,7 @@
 import Dexie, { Table } from 'dexie';
 import { Service } from '@angular/core';
 import { CatalogCache, CatalogSnapshot } from '../models/api.model';
+import { isProduct } from '../models/product.model';
 
 interface CatalogSnapshotRow extends CatalogSnapshot {
   id: 'latest';
@@ -61,7 +62,7 @@ export class DexieCatalogCacheService implements CatalogCache {
       snapshot.version === 1 &&
       typeof snapshot.savedAt === 'string' &&
       Number.isFinite(Date.parse(snapshot.savedAt)) &&
-      Array.isArray(snapshot.products)
+      Array.isArray(snapshot.products) && snapshot.products.every(isProduct)
     );
   }
 

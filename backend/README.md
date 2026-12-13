@@ -2,8 +2,11 @@
 
 Backend menyediakan koneksi PHP/MySQL, endpoint cabang, dan endpoint transaksi
 serta checkout. Checkout pada aplikasi menggunakan server sebagai sumber
-kebenaran transaksi dan stok. Endpoint katalog tetap mengikuti integrasi branch
-katalog; gunakan fixture bila endpoint katalog belum tersedia pada branch Anda.
+kebenaran transaksi dan stok. Katalog, tambah, dan edit produk memakai
+`products.php`, `new_product.php`, dan `update_product.php`. Saat aplikasi dibuka,
+katalog API dimuat ke ProductService dan snapshot terakhir disimpan lewat Dexie.
+Katalog cache dipertahankan saat refresh gagal dan dimuat ulang ketika jaringan
+kembali. Saat API belum pulih, refresh dicoba kembali setiap 15 detik.
 
 ## Impor SQL lewat phpMyAdmin Laragon
 

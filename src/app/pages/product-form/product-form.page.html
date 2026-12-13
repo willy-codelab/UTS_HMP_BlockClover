@@ -8,6 +8,8 @@
 </ion-header>
 
 <ion-content [fullscreen]="true">
+  <ion-progress-bar *ngIf="saving()" type="indeterminate"></ion-progress-bar>
+  <p class="ion-padding" role="alert" *ngIf="saveError()">{{ saveError() }}</p>
    <ng-container *ngIf="productNotFound; else formContent">
     <div class="not-found">
       <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
@@ -111,7 +113,7 @@
       class="submit-button"
       expand="block"
       type="submit"
-      [disabled]="productForm.invalid"
+      [disabled]="productForm.invalid || saving()"
     >
       {{ isEditMode ? 'Simpan Perubahan' : 'Simpan Produk' }}
       </ion-button>

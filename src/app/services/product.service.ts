@@ -1,9 +1,26 @@
-import { Service } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
-import { Product, ProductPayload } from '../models/product.model';
+import { inject, OnDestroy, Service, signal } from '@angular/core';
+import { BehaviorSubject, firstValueFrom, timeout } from 'rxjs';
+import { Product, ProductPayload, isProduct } from '../models/product.model';
+import { ApiService } from './api.service';
+import { CATALOG_CACHE } from './catalog-cache.token';
 
 @Service()
-export class ProductService {
+export class ProductService implements OnDestroy {
+    private readonly api = inject(ApiService);
+    private readonly cache = inject(CATALOG_CACHE, { optional: true });
+    readonly loading = signal(false);
+    readonly error = signal('');
+    readonly cacheError = signal('');
+    readonly savedAt = signal<string | undefined>(undefined);
+    readonly offline = signal(!navigator.onLine);
+    private readonly readySubject = new BehaviorSubject(false);
+    readonly catalogReady$ = this.readySubject.asObservable();
+    private activeRefresh?: Promise<void>;
+    private retryTimer?: ReturnType<typeof setTimeout>;
+    private initialized = false;
+    private destroyed = false;
+    private readonly onOnline = () => { this.offline.set(false); void this.refresh(); };
+    private readonly onOffline = () => { this.offline.set(true); };
     private readonly storageKey = 'simobile.products.v1';
     private canPersist = true;
     //seeder
@@ -128,6 +145,70 @@ export class ProductService {
         this.publishProducts();
     }
 
+    async initialize(): Promise<void> {
+        if (this.initialized) return;
+        this.initialized = true;
+        this.products = [];
+        this.publishProducts();
+        try {
+            const snapshot = await this.cache?.read();
+            if (snapshot && snapshot.products.every(isProduct)) {
+                this.products = snapshot.products;
+                this.savedAt.set(snapshot.savedAt);
+                this.publishProducts();
+                this.readySubject.next(true);
+            }
+        } catch {
+            this.cacheError.set('Cache offline belum dapat dibaca.');
+        }
+        window.addEventListener('online', this.onOnline);
+        window.addEventListener('offline', this.onOffline);
+        await this.refresh();
+    }
+
+    refresh(): Promise<void> {
+        if (this.activeRefresh) return this.activeRefresh;
+        this.activeRefresh = this.fetchCatalog().finally(() => { this.activeRefresh = undefined; });
+        return this.activeRefresh;
+    }
+
+    private async fetchCatalog(): Promise<void> {
+        clearTimeout(this.retryTimer);
+        this.offline.set(!navigator.onLine);
+        if (this.destroyed || !navigator.onLine) return;
+        this.loading.set(true);
+        this.error.set('');
+        try {
+            const products = await firstValueFrom(this.api.get<Product[]>('products.php').pipe(timeout(15000)));
+            if (!Array.isArray(products) || !products.every(isProduct)) {
+                throw new Error('Katalog server tidak valid.');
+            }
+            this.products = products.map(product => ({ ...product }));
+            this.publishProducts();
+            this.readySubject.next(true);
+            const savedAt = new Date().toISOString();
+            try {
+                await this.cache?.replace({ version: 1, savedAt, products: this.getAll() });
+                this.savedAt.set(savedAt);
+                this.cacheError.set('');
+            } catch {
+                this.cacheError.set('Katalog berhasil dimuat, tetapi cache offline gagal disimpan.');
+            }
+        } catch {
+            this.error.set('Katalog server gagal dimuat. Data terakhir tetap tersedia.');
+            if (!this.destroyed) this.retryTimer = setTimeout(() => { void this.refresh(); }, 15000);
+        } finally {
+            this.loading.set(false);
+        }
+    }
+
+    ngOnDestroy(): void {
+        this.destroyed = true;
+        clearTimeout(this.retryTimer);
+        window.removeEventListener('online', this.onOnline);
+        window.removeEventListener('offline', this.onOffline);
+    }
+
     //get all produk
     getAll(): Product[] {
         return this.products.map(product => ({ ...product }));
@@ -162,40 +243,25 @@ export class ProductService {
     }
 
     //tambah produk
-    add(payload: ProductPayload): Product {
-        const nextId = Math.max(0, ...this.products.map(product => product.id)) + 1;
-
-        const product: Product = {
-            ...payload,
-            id: nextId,
-            sold: 0
-        };
-
-        this.products.push(product);
-        this.saveProducts();
-        this.publishProducts();
-
-        return { ...product };
+    add(payload: ProductPayload): Promise<Product> {
+        return this.saveToServer('new_product.php', payload);
     }
 
     //update or edit produk
-    update(id: number, payload: ProductPayload): Product | undefined {
-        const index = this.products.findIndex(
-            product => product.id === id
-        );
+    update(id: number, payload: ProductPayload): Promise<Product> {
+        return this.saveToServer('update_product.php', payload, id);
+    }
 
-        if (index === -1) {
-            return undefined;
-        }
-
-        this.products[index] = {
-            ...this.products[index],
-            ...payload
-        };
-        this.saveProducts();
+    private async saveToServer(endpoint: string, payload: ProductPayload, id?: number): Promise<Product> {
+        if (!navigator.onLine) throw new Error('Hubungkan perangkat ke internet untuk menyimpan produk.');
+        const fields = new URLSearchParams();
+        Object.entries(payload).forEach(([key, value]) => fields.set(key, String(value ?? '')));
+        if (id !== undefined) fields.set('id', String(id));
+        const product = await firstValueFrom(this.api.post<Product>(endpoint, fields).pipe(timeout(15000)));
+        this.products = [...this.products.filter(item => item.id !== product.id), product].sort((a, b) => a.id - b.id);
         this.publishProducts();
-
-        return { ...this.products[index] };
+        await this.refresh();
+        return { ...product };
     }
 
     //kurangi qty stok produk
@@ -260,31 +326,7 @@ private isStoredProducts(
     return (
         storedValue.version === 1 &&
         Array.isArray(storedValue.products) &&
-        storedValue.products.every(product => this.isProduct(product))
-    );
-}
-
-private isProduct(value: unknown): value is Product {
-    if (typeof value !== 'object' || value === null) {
-        return false;
-    }
-
-    const product = value as Record<string, unknown>;
-
-    return (
-        Number.isInteger(product['id']) &&
-        typeof product['name'] === 'string' &&
-        typeof product['category'] === 'string' &&
-        typeof product['purchasePrice'] === 'number' &&
-        Number.isFinite(product['purchasePrice']) &&
-        typeof product['sellingPrice'] === 'number' &&
-        Number.isFinite(product['sellingPrice']) &&
-        typeof product['stock'] === 'number' &&
-        Number.isFinite(product['stock']) &&
-        typeof product['sold'] === 'number' &&
-        Number.isFinite(product['sold']) &&
-        (product['imageUrl'] === undefined ||
-            typeof product['imageUrl'] === 'string')
+        storedValue.products.every(isProduct)
     );
 }
 
