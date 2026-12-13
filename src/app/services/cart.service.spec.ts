@@ -90,7 +90,7 @@ describe('CartService', () => {
     expect(service.getDraftStatus().phase).toBe('unavailable');
     expect(service.getDraftStatus().pendingItemCount).toBe(2);
     expect(JSON.parse(localStorage.getItem('simobile-cart.v1')!)).toEqual({
-      version: 2,
+      version: 3,
       items: [{ productId: 1, quantity: 2 }],
     });
 
@@ -120,5 +120,32 @@ describe('CartService', () => {
       }),
     ]);
     expect(service.remove(6)).toBe(true);
+  });
+
+  it('restores an unresolved checkout with the original request and branch after reload', () => {
+    service.add(1);
+    const original = service.prepareCheckout(service.getItems(), 2);
+
+    service = createService();
+    const restored = service.getPendingCheckout()!;
+    expect(restored).toEqual(original);
+    expect(service.prepareCheckout([], 1)).toEqual(original);
+    service.reconcileCatalog();
+    service.completeCheckout();
+    service = createService();
+    expect(service.getPendingCheckout()).toBeUndefined();
+    expect(service.getItemCount()).toBe(0);
+  });
+
+  it('does not start checkout when its request cannot be persisted', () => {
+    service.add(1);
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => { throw new Error('Storage full'); };
+    try {
+      expect(() => service.prepareCheckout(service.getItems(), 1)).toThrow('gagal disimpan');
+      expect(service.getPendingCheckout()).toBeUndefined();
+    } finally {
+      Storage.prototype.setItem = original;
+    }
   });
 });

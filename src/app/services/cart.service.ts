@@ -24,6 +24,12 @@ export interface CartDraftStatus {
   issues: CartDraftIssue[];
 }
 
+export interface CheckoutAttempt {
+  requestId: string;
+  branchId: number;
+  items: CartItem[];
+}
+
 @Service()
 export class CartService {
   private readonly productService = inject(ProductService);
@@ -33,6 +39,7 @@ export class CartService {
   private readonly itemCountSubject = new BehaviorSubject<number>(0);
   private catalogPhase: CartCatalogPhase = 'unavailable';
   private draftIssues: CartDraftIssue[] = [];
+  private checkoutAttempt?: CheckoutAttempt;
 
   readonly items$ = this.itemsSubject.asObservable();
   readonly itemCount$ = this.itemCountSubject
@@ -151,6 +158,59 @@ export class CartService {
   clear(): void {
     this.quantities.clear();
     this.persistQuantities();
+    this.publishItems();
+  }
+
+  getPendingCheckout(): CheckoutAttempt | undefined {
+    const attempt = this.checkoutAttempt;
+    return attempt && {
+      ...attempt,
+      items: attempt.items.map(item => ({ ...item, product: { ...item.product } })),
+    };
+  }
+
+  prepareCheckout(items: CartItem[], branchId: number): CheckoutAttempt {
+    if (this.checkoutAttempt) {
+      return this.getPendingCheckout()!;
+    }
+
+    this.checkoutAttempt = {
+      requestId: globalThis.crypto.randomUUID(),
+      branchId,
+      items: items.map(item => ({ ...item, product: { ...item.product } })),
+    };
+    try {
+      this.persistQuantities(true);
+    } catch {
+      this.checkoutAttempt = undefined;
+      throw new Error('Upaya checkout gagal disimpan. Aktifkan penyimpanan browser lalu coba lagi.');
+    }
+    return this.getPendingCheckout()!;
+  }
+
+  rejectCheckout(): void {
+    const attempt = this.checkoutAttempt;
+    this.checkoutAttempt = undefined;
+    try {
+      this.persistQuantities(true);
+    } catch (error) {
+      this.checkoutAttempt = attempt;
+      throw error;
+    }
+  }
+
+  completeCheckout(): void {
+    const quantities = new Map(this.quantities);
+    const attempt = this.checkoutAttempt;
+    this.quantities.clear();
+    this.checkoutAttempt = undefined;
+    try {
+      this.persistQuantities(true);
+    } catch (error) {
+      this.checkoutAttempt = attempt;
+      quantities.forEach((quantity, id) => this.quantities.set(id, quantity));
+      throw error;
+    }
     this.publishItems();
   }
 
@@ -283,7 +343,16 @@ export class CartService {
       };
     }
 
-    if (storedDraft.version === 2 && Array.isArray(storedDraft.items)) {
+    if ((storedDraft.version === 2 || storedDraft.version === 3) && Array.isArray(storedDraft.items)) {
+      const attempt = (value as { checkoutAttempt?: CheckoutAttempt }).checkoutAttempt;
+      if (storedDraft.version === 3 && attempt &&
+          typeof attempt.requestId === 'string' && attempt.requestId.length > 0 &&
+          Number.isSafeInteger(attempt.branchId) && attempt.branchId > 0 &&
+          Array.isArray(attempt.items) && attempt.items.length > 0 &&
+          attempt.items.every(item => item && Number.isSafeInteger(item.product?.id) &&
+            item.product.id > 0 && Number.isSafeInteger(item.quantity) && item.quantity > 0)) {
+        this.checkoutAttempt = attempt;
+      }
       return {
         quantities: this.readQuantityEntries(
           storedDraft.items.map((item) => {
@@ -326,9 +395,9 @@ export class CartService {
     return quantities;
   }
 
-  private persistQuantities(): void {
+  private persistQuantities(required = false): void {
     try {
-      if (this.quantities.size === 0) {
+      if (this.quantities.size === 0 && !this.checkoutAttempt) {
         localStorage.removeItem(this.storageKey);
         return;
       }
@@ -336,13 +405,17 @@ export class CartService {
       localStorage.setItem(
         this.storageKey,
         JSON.stringify({
-          version: 2,
+          version: 3,
+          checkoutAttempt: this.checkoutAttempt,
           items: [...this.quantities.entries()].map(
             ([productId, quantity]) => ({ productId, quantity }),
           ),
         }),
       );
-    } catch {
+    } catch (error) {
+      if (required) {
+        throw error;
+      }
       // Cart tetap berfungsi di memori bila Local Storage tidak tersedia.
     }
   }

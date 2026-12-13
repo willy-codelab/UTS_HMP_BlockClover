@@ -40,8 +40,6 @@ export class CartPage implements OnInit, OnDestroy {
   private feedbackDismissTimer?: ReturnType<typeof setTimeout>;
   private errorFeedbackTimer?: ReturnType<typeof setTimeout>;
   private cartSubscription?: Subscription;
-  private pendingCheckoutKey?: string;
-  private pendingCheckoutRequestId?: string;
 
   constructor(
     private readonly cartService: CartService,
@@ -150,12 +148,13 @@ export class CartPage implements OnInit, OnDestroy {
       return;
     }
 
-    if (this.catalogPhase === 'unavailable') {
+    const pending = this.cartService.getPendingCheckout();
+    if (!pending && this.catalogPhase === 'unavailable') {
       this.showError('Katalog belum siap. Tunggu pemulihan draft selesai.');
       return;
     }
 
-    const cartSnapshot = this.cartService.getItems();
+    const cartSnapshot = pending?.items ?? this.cartService.getItems();
 
     if (cartSnapshot.length === 0) {
       this.showError(
@@ -164,30 +163,18 @@ export class CartPage implements OnInit, OnDestroy {
       return;
     }
 
-    if (cartSnapshot.some((item) => item.quantity > item.product.stock)) {
+    if (!pending && this.hasStockConflict) {
       this.showError(
         'Stok salah satu produk berubah. Perbarui quantity sebelum mengonfirmasi transaksi.'
       );
       return;
     }
 
-    const checkoutKey = this.getCheckoutKey(cartSnapshot);
-    let requestId = this.pendingCheckoutRequestId;
-
-    if (checkoutKey !== this.pendingCheckoutKey || !requestId) {
-      try {
-        requestId = globalThis.crypto.randomUUID();
-      } catch {
-        this.showError('ID checkout tidak dapat dibuat. Silakan coba lagi.');
-        return;
-      }
-
-      this.pendingCheckoutKey = checkoutKey;
-      this.pendingCheckoutRequestId = requestId;
-    }
-
-    if (!requestId) {
-      this.showError('ID checkout tidak dapat dibuat. Silakan coba lagi.');
+    let attempt;
+    try {
+      attempt = this.cartService.prepareCheckout(cartSnapshot, 1);
+    } catch (error) {
+      this.showError(this.toMessage(error));
       return;
     }
 
@@ -198,12 +185,21 @@ export class CartPage implements OnInit, OnDestroy {
     try {
       transaction = await firstValueFrom(
         this.transactionService.checkoutServer(
-          cartSnapshot,
-          1,
-          requestId,
+          attempt.items,
+          attempt.branchId,
+          attempt.requestId,
         ),
       );
     } catch (error) {
+      if (error instanceof HttpErrorResponse && [400, 404, 409].includes(error.status)) {
+        try {
+          this.cartService.rejectCheckout();
+        } catch {
+          this.showError('Gagal memperbarui draft. Coba ulang untuk memastikan hasil checkout.');
+          this.isCheckingOut = false;
+          return;
+        }
+      }
       this.showError(this.getCheckoutErrorMessage(error));
       this.refreshCart();
       this.isCheckingOut = false;
@@ -211,9 +207,13 @@ export class CartPage implements OnInit, OnDestroy {
     }
 
     this.transactionService.recordServerTransaction(transaction);
-    this.pendingCheckoutKey = undefined;
-    this.pendingCheckoutRequestId = undefined;
-    this.cartService.clear();
+    try {
+      this.cartService.completeCheckout();
+    } catch {
+      this.showError('Transaksi tersimpan di server. Coba ulang untuk menyelesaikan pembersihan draft.');
+      this.isCheckingOut = false;
+      return;
+    }
     this.refreshCart();
     void this.presentCheckoutSuccess(transaction.total);
     this.isCheckingOut = false;
@@ -314,17 +314,6 @@ export class CartPage implements OnInit, OnDestroy {
     return error instanceof Error
       ? error.message
       : 'Checkout gagal. Keranjang tetap dipertahankan; coba lagi.';
-  }
-
-  private getCheckoutKey(items: CartItem[]): string {
-    return JSON.stringify(
-      items
-        .map((item) => ({
-          productId: item.product.id,
-          quantity: item.quantity,
-        }))
-        .sort((first, second) => first.productId - second.productId),
-    );
   }
 
   private showFeedback(message: string, productId: number | null = null): void {

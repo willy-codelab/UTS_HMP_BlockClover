@@ -161,8 +161,8 @@ describe('CartPage', () => {
         throwError(
           () =>
             new HttpErrorResponse({
-              status: 409,
-              error: { message: 'Stok tidak mencukupi.' },
+              status: 0,
+              error: { message: 'Respons koneksi terputus.' },
             }),
         ),
       )
@@ -171,7 +171,7 @@ describe('CartPage', () => {
     await component.checkout();
     const firstRequestId = checkout.mock.calls[0][2];
 
-    expect(component.errorMessage).toContain('Stok tidak mencukupi.');
+    expect(component.errorMessage).toContain('Respons koneksi terputus.');
     expect(cartService.getItems()).toHaveLength(1);
 
     await component.checkout();
