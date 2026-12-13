@@ -9,6 +9,7 @@ import { ApiTransaction } from '../../models/api.model';
 import { CartService } from '../../services/cart.service';
 import { TransactionService } from '../../services/transaction.service';
 import { CartPage } from './cart.page';
+import { ApiService } from '../../services/api.service';
 
 describe('CartPage', () => {
   let cartService: CartService;
@@ -32,12 +33,18 @@ describe('CartPage', () => {
     cartService = TestBed.inject(CartService);
     transactionService = TestBed.inject(TransactionService);
     cartService.clear();
+    const apiService = TestBed.inject(ApiService);
+    vi.spyOn(apiService, 'get').mockReturnValue(of([
+      { id: 1, name: 'Pusat', address: 'Pusat', openingHours: '08-20', latitude: -7.25, longitude: 112.73 },
+      { id: 2, name: 'Timur', address: 'Timur', openingHours: '08-20', latitude: -7.32, longitude: 112.77 },
+    ]));
 
     component = new CartPage(
       cartService,
       transactionService,
       routerMock,
       toastControllerMock,
+      apiService,
     );
     component.ngOnInit();
   });
@@ -249,8 +256,9 @@ describe('CartPage', () => {
       .spyOn(transactionService, 'checkoutServer')
       .mockReturnValue(of(transaction));
 
+    component.selectBranch(2);
     await component.checkout();
 
-    expect(checkout.mock.calls[0][1]).toBe(1);
+    expect(checkout.mock.calls[0][1]).toBe(2);
   });
 });

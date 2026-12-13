@@ -9,6 +9,20 @@
 
 <ion-content [fullscreen]="true">
   <div class="cart-content">
+    <ion-item>
+      <ion-select label="Cabang checkout" labelPlacement="stacked"
+        [value]="selectedBranchId()"
+        [disabled]="isCheckingOut || hasPendingCheckout || branchesLoading()"
+        (ionChange)="selectBranch($event.detail.value)">
+        <ion-select-option *ngFor="let branch of branches()" [value]="branch.id">
+          {{ branch.name }}
+        </ion-select-option>
+      </ion-select>
+    </ion-item>
+    <ion-progress-bar *ngIf="branchesLoading()" type="indeterminate"></ion-progress-bar>
+    <ion-text *ngIf="branchesError()" color="danger"><p role="alert">{{ branchesError() }}</p></ion-text>
+    <ion-button *ngIf="branchesError()" (click)="loadBranches()" [disabled]="branchesLoading()">Muat Ulang Cabang</ion-button>
+    <p *ngIf="!branchesLoading() && !branchesError() && branches().length === 0">Belum ada cabang aktif.</p>
     <ion-card *ngIf="hasPendingCheckout" color="warning">
       <ion-card-content>
         Menunggu konfirmasi checkout. Coba ulang untuk memeriksa hasil transaksi
@@ -150,7 +164,7 @@
     <ion-button
       *ngIf="!isCartEmpty"
       expand="block"
-      [disabled]="(!hasPendingCheckout && hasStockConflict) || isCheckingOut"
+      [disabled]="(!hasPendingCheckout && (hasStockConflict || !selectedBranchId())) || isCheckingOut"
       (click)="checkout()"
     >
       {{

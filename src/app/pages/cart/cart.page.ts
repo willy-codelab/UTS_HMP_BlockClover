@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal } from '@angular/core';
 import { CartItem } from '../../models/cart-item.model';
 import { Product } from '../../models/product.model';
 import {
@@ -9,8 +9,9 @@ import {
 import { Router } from '@angular/router';
 import { ToastController } from '@ionic/angular/lazy';
 import { TransactionService } from '../../services/transaction.service';
-import { ApiTransaction } from '../../models/api.model';
-import { firstValueFrom, Subscription } from 'rxjs';
+import { ApiTransaction, Branch } from '../../models/api.model';
+import { firstValueFrom, Subscription, finalize, timeout } from 'rxjs';
+import { ApiService } from '../../services/api.service';
 import { createProductImageDataUrl } from '../../utils/product-image.util';
 import { HttpErrorResponse } from '@angular/common/http';
 
@@ -32,6 +33,11 @@ export class CartPage implements OnInit, OnDestroy {
   catalogPhase: CartCatalogPhase = 'unavailable';
   draftIssues: CartDraftIssue[] = [];
   pendingDraftItemCount = 0;
+  readonly branches = signal<Branch[]>([]);
+  readonly branchesLoading = signal(false);
+  readonly branchesError = signal('');
+  readonly selectedBranchId = signal<number | undefined>(undefined);
+  private branchSubscription?: Subscription;
 
   private cartHasLoaded = false;
   private readonly knownProductIds = new Set<number>();
@@ -45,10 +51,12 @@ export class CartPage implements OnInit, OnDestroy {
     private readonly cartService: CartService,
     private readonly transactionService: TransactionService,
     private readonly router: Router,
-    private readonly toastController: ToastController
+    private readonly toastController: ToastController,
+    private readonly apiService: ApiService,
   ) {}
 
   ngOnInit(): void {
+    this.loadBranches();
     this.cartService.reconcileCatalog();
     this.cartSubscription = this.cartService.items$.subscribe(() => {
       this.refreshCart();
@@ -57,6 +65,7 @@ export class CartPage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.cartSubscription?.unsubscribe();
+    this.branchSubscription?.unsubscribe();
     this.clearTimers();
   }
 
@@ -70,6 +79,32 @@ export class CartPage implements OnInit, OnDestroy {
 
   get hasPendingCheckout(): boolean {
     return Boolean(this.cartService.getPendingCheckout());
+  }
+
+  loadBranches(): void {
+    if (this.branchesLoading()) return;
+    this.branchesLoading.set(true);
+    this.branchesError.set('');
+    this.branchSubscription = this.apiService.get<Branch[]>('branches.php')
+      .pipe(timeout(15000), finalize(() => this.branchesLoading.set(false)))
+      .subscribe({
+        next: branches => {
+          this.branches.set(branches);
+          const pending = this.cartService.getPendingCheckout();
+          const selected = pending?.branchId ?? this.selectedBranchId();
+          this.selectedBranchId.set(pending?.branchId ??
+            branches.find(branch => branch.id === selected)?.id ?? branches[0]?.id);
+        },
+        error: () => this.branchesError.set('Daftar cabang gagal dimuat. Coba lagi sebelum checkout.'),
+      });
+  }
+
+  selectBranch(value: unknown): void {
+    if (this.hasPendingCheckout || this.isCheckingOut) return;
+    const id = Number(value);
+    if (this.branches().some(branch => branch.id === id)) {
+      this.selectedBranchId.set(id);
+    }
   }
 
   get hasStockConflict(): boolean {
@@ -153,6 +188,11 @@ export class CartPage implements OnInit, OnDestroy {
     }
 
     const pending = this.cartService.getPendingCheckout();
+    const branchId = pending?.branchId ?? this.selectedBranchId();
+    if (!branchId || (!pending && !this.branches().some(branch => branch.id === branchId))) {
+      this.showError('Pilih cabang aktif sebelum checkout.');
+      return;
+    }
     if (!pending && this.catalogPhase === 'unavailable') {
       this.showError('Katalog belum siap. Tunggu pemulihan draft selesai.');
       return;
@@ -176,7 +216,7 @@ export class CartPage implements OnInit, OnDestroy {
 
     let attempt;
     try {
-      attempt = this.cartService.prepareCheckout(cartSnapshot, 1);
+      attempt = this.cartService.prepareCheckout(cartSnapshot, branchId);
     } catch (error) {
       this.showError(this.toMessage(error));
       return;
