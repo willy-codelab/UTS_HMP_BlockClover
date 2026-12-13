@@ -10,6 +10,7 @@ import { CartService } from '../../services/cart.service';
 import { TransactionService } from '../../services/transaction.service';
 import { CartPage } from './cart.page';
 import { ApiService } from '../../services/api.service';
+import { ProductService } from '../../services/product.service';
 
 describe('CartPage', () => {
   let cartService: CartService;
@@ -33,6 +34,9 @@ describe('CartPage', () => {
     cartService = TestBed.inject(CartService);
     transactionService = TestBed.inject(TransactionService);
     cartService.clear();
+    cartService.reconcileCatalog();
+    const productService = TestBed.inject(ProductService);
+    vi.spyOn(productService, 'refresh').mockResolvedValue(undefined);
     const apiService = TestBed.inject(ApiService);
     vi.spyOn(apiService, 'get').mockReturnValue(of([
       { id: 1, name: 'Pusat', address: 'Pusat', openingHours: '08-20', latitude: -7.25, longitude: 112.73 },
@@ -45,6 +49,7 @@ describe('CartPage', () => {
       routerMock,
       toastControllerMock,
       apiService,
+      productService,
     );
     component.ngOnInit();
   });
@@ -134,6 +139,7 @@ describe('CartPage', () => {
 
     expect(cartService.getItems()).toEqual([]);
     expect(transactionService.getAll()).toHaveLength(1);
+    expect(TestBed.inject(ProductService).refresh).toHaveBeenCalledTimes(1);
     expect(checkout).toHaveBeenCalledWith(
       expect.any(Array),
       1,

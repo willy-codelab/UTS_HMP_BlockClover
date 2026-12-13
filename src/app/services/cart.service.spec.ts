@@ -1,6 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { CartService } from './cart.service';
 import { ProductService } from './product.service';
+import { ApiService } from './api.service';
+import { Product } from '../models/product.model';
+import { of, Subject } from 'rxjs';
+import { vi } from 'vitest';
 
 describe('CartService', () => {
   let productService: ProductService;
@@ -159,5 +163,30 @@ describe('CartService', () => {
     expect(service.getItemCount()).toBe(1);
     service.rejectCheckout();
     expect(() => service.add(2)).not.toThrow();
+  });
+
+  it('waits for a valid catalog and reconciles the draft when server stock changes', async () => {
+    service.setQuantity(1, 2);
+    const product = productService.getById(1)!;
+    const response = new Subject<Product[]>();
+    const get = vi.spyOn(TestBed.inject(ApiService), 'get').mockReturnValue(response);
+
+    const initialization = productService.initialize();
+    await Promise.resolve();
+    expect(service.getDraftStatus()).toEqual({ phase: 'unavailable', pendingItemCount: 2, issues: [] });
+
+    response.next([{ ...product, stock: 1 }]);
+    response.complete();
+    await initialization;
+    expect(service.getDraftStatus().phase).toBe('ready');
+    expect(service.getDraftStatus().issues).toEqual([
+      expect.objectContaining({ productId: 1, reason: 'quantity-exceeds-stock', availableStock: 1 }),
+    ]);
+
+    get.mockReturnValue(of([{ ...product, stock: 4 }]));
+    await productService.refresh();
+    expect(service.getItemCount()).toBe(2);
+    expect(service.getDraftStatus().issues).toEqual([]);
+    expect(service.getItems()[0].product.stock).toBe(4);
   });
 });

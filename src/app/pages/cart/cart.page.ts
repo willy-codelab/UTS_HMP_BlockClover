@@ -14,6 +14,7 @@ import { firstValueFrom, Subscription, finalize, timeout } from 'rxjs';
 import { ApiService } from '../../services/api.service';
 import { createProductImageDataUrl } from '../../utils/product-image.util';
 import { HttpErrorResponse } from '@angular/common/http';
+import { ProductService } from '../../services/product.service';
 
 @Component({
   selector: 'app-cart',
@@ -53,11 +54,11 @@ export class CartPage implements OnInit, OnDestroy {
     private readonly router: Router,
     private readonly toastController: ToastController,
     private readonly apiService: ApiService,
+    private readonly productService: ProductService,
   ) {}
 
   ngOnInit(): void {
     this.loadBranches();
-    this.cartService.reconcileCatalog();
     this.cartSubscription = this.cartService.items$.subscribe(() => {
       this.refreshCart();
     });
@@ -238,6 +239,7 @@ export class CartPage implements OnInit, OnDestroy {
       if (error instanceof HttpErrorResponse && [400, 404, 409].includes(error.status)) {
         try {
           this.cartService.rejectCheckout();
+          void this.productService.refresh();
         } catch {
           this.showError('Gagal memperbarui draft. Coba ulang untuk memastikan hasil checkout.');
           this.isCheckingOut = false;
@@ -258,6 +260,7 @@ export class CartPage implements OnInit, OnDestroy {
       this.isCheckingOut = false;
       return;
     }
+    void this.productService.refresh();
     this.refreshCart();
     void this.presentCheckoutSuccess(transaction.total);
     this.isCheckingOut = false;

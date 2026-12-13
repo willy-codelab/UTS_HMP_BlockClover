@@ -1,5 +1,5 @@
-import { inject, Service } from '@angular/core';
-import { BehaviorSubject, distinctUntilChanged } from 'rxjs';
+import { inject, OnDestroy, Service } from '@angular/core';
+import { BehaviorSubject, combineLatest, distinctUntilChanged, Subscription } from 'rxjs';
 import { CartItem } from '../models/cart-item.model';
 import { Product } from '../models/product.model';
 import { ProductService } from './product.service';
@@ -31,7 +31,7 @@ export interface CheckoutAttempt {
 }
 
 @Service()
-export class CartService {
+export class CartService implements OnDestroy {
   private readonly productService = inject(ProductService);
   private readonly storageKey = 'simobile-cart.v1';
   private readonly quantities = new Map<number, number>();
@@ -40,6 +40,7 @@ export class CartService {
   private catalogPhase: CartCatalogPhase = 'unavailable';
   private draftIssues: CartDraftIssue[] = [];
   private checkoutAttempt?: CheckoutAttempt;
+  private readonly catalogSubscription: Subscription;
 
   readonly items$ = this.itemsSubject.asObservable();
   readonly itemCount$ = this.itemCountSubject
@@ -48,7 +49,17 @@ export class CartService {
 
   constructor() {
     this.loadQuantities();
-    this.publishItems();
+    this.catalogSubscription = combineLatest([
+      this.productService.catalogReady$,
+      this.productService.products$,
+    ]).subscribe(([ready]) => {
+      this.catalogPhase = ready ? 'ready' : 'unavailable';
+      this.publishItems();
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.catalogSubscription.unsubscribe();
   }
 
   getItems(): CartItem[] {

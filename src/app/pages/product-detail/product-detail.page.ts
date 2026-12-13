@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ToastController } from '@ionic/angular/lazy';
-import { Subscription } from 'rxjs';
+import { combineLatest, Subscription } from 'rxjs';
 import { Product } from '../../models/product.model';
 import { CartService } from '../../services/cart.service';
 import { ProductService } from '../../services/product.service';
@@ -71,7 +71,7 @@ export class ProductDetailPage implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.subscriptions.add(
-      this.route.paramMap.subscribe((params) => {
+      combineLatest([this.route.paramMap, this.productService.products$]).subscribe(([params]) => {
         const id = Number(params.get('id'));
         this.product =
           Number.isSafeInteger(id) && id > 0
