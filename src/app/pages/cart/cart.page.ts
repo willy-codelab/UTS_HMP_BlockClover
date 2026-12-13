@@ -10,7 +10,7 @@ import { Router } from '@angular/router';
 import { ToastController } from '@ionic/angular/lazy';
 import { TransactionService } from '../../services/transaction.service';
 import { ApiTransaction, Branch } from '../../models/api.model';
-import { firstValueFrom, Subscription, finalize, timeout } from 'rxjs';
+import { firstValueFrom, Subscription, finalize, timeout, TimeoutError } from 'rxjs';
 import { ApiService } from '../../services/api.service';
 import { createProductImageDataUrl } from '../../utils/product-image.util';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -233,7 +233,7 @@ export class CartPage implements OnInit, OnDestroy {
           attempt.items,
           attempt.branchId,
           attempt.requestId,
-        ),
+        ).pipe(timeout(15000)),
       );
     } catch (error) {
       if (error instanceof HttpErrorResponse && [400, 404, 409].includes(error.status)) {
@@ -343,6 +343,9 @@ export class CartPage implements OnInit, OnDestroy {
   }
 
   private getCheckoutErrorMessage(error: unknown): string {
+    if (error instanceof TimeoutError) {
+      return 'Server belum memberi konfirmasi. Keranjang tetap disimpan; coba ulang untuk memeriksa hasil checkout.';
+    }
     if (error instanceof HttpErrorResponse) {
       const payload: unknown = error.error;
 

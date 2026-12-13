@@ -267,4 +267,24 @@ describe('CartPage', () => {
 
     expect(checkout.mock.calls[0][1]).toBe(2);
   });
+
+  it('releases a stalled checkout and preserves its retry ID after timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      cartService.add(1);
+      const response = new Subject<ApiTransaction>();
+      vi.spyOn(transactionService, 'checkoutServer').mockReturnValue(response);
+      const pending = component.checkout();
+      const requestId = cartService.getPendingCheckout()!.requestId;
+      await vi.advanceTimersByTimeAsync(15000);
+      await pending;
+      expect(component.isCheckingOut).toBe(false);
+      expect(component.errorMessage).toContain('belum memberi konfirmasi');
+      expect(cartService.getItemCount()).toBe(1);
+      expect(cartService.getPendingCheckout()!.requestId).toBe(requestId);
+    } finally {
+      component.ngOnDestroy();
+      vi.useRealTimers();
+    }
+  });
 });
