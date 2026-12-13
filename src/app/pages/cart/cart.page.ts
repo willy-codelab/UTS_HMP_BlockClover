@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, signal } from '@angular/core';
 import { CartItem } from '../../models/cart-item.model';
 import { Product } from '../../models/product.model';
 import {
@@ -55,6 +55,7 @@ export class CartPage implements OnInit, OnDestroy {
     private readonly toastController: ToastController,
     private readonly apiService: ApiService,
     private readonly productService: ProductService,
+    private readonly changeDetector: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
@@ -317,6 +318,7 @@ export class CartPage implements OnInit, OnDestroy {
     this.knownProductIds.clear();
     this.items.forEach((item) => this.knownProductIds.add(item.product.id));
     this.cartHasLoaded = true;
+    this.changeDetector.markForCheck();
 
     if (addedItems.length > 0) {
       const [addedItem] = addedItems;
@@ -370,6 +372,7 @@ export class CartPage implements OnInit, OnDestroy {
     this.feedbackMessage = message;
     this.feedbackProductId = productId;
     this.feedbackActive = false;
+    this.changeDetector.markForCheck();
 
     if (this.feedbackStartTimer) {
       clearTimeout(this.feedbackStartTimer);
@@ -381,11 +384,13 @@ export class CartPage implements OnInit, OnDestroy {
 
     this.feedbackStartTimer = setTimeout(() => {
       this.feedbackActive = true;
+      this.changeDetector.markForCheck();
 
       this.feedbackDismissTimer = setTimeout(() => {
         this.feedbackActive = false;
         this.feedbackMessage = '';
         this.feedbackProductId = null;
+        this.changeDetector.markForCheck();
       }, 2200);
     }, 0);
   }
@@ -393,6 +398,7 @@ export class CartPage implements OnInit, OnDestroy {
   private showError(message: string): void {
     this.errorMessage = message;
     this.errorFeedbackActive = false;
+    this.changeDetector.markForCheck();
 
     if (this.errorFeedbackTimer) {
       clearTimeout(this.errorFeedbackTimer);
@@ -400,6 +406,7 @@ export class CartPage implements OnInit, OnDestroy {
 
     this.errorFeedbackTimer = setTimeout(() => {
       this.errorFeedbackActive = true;
+      this.changeDetector.markForCheck();
     }, 0);
   }
 

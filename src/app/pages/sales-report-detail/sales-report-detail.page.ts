@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component } from '@angular/core';
+import { ChangeDetectorRef, Component } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Transaction, TransactionLine } from '../../models/transaction.model';
@@ -31,6 +31,7 @@ export class SalesReportDetailPage {
     private readonly route: ActivatedRoute,
     private readonly transactionService: TransactionService,
     private readonly productService: ProductService,
+    private readonly changeDetector: ChangeDetectorRef,
   ) {}
 
   ionViewWillEnter(): Promise<void> {
@@ -69,6 +70,7 @@ export class SalesReportDetailPage {
       }
     } finally {
       this.isLoading = false;
+      this.changeDetector.markForCheck();
     }
   }
 

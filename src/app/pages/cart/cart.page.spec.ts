@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectorRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { ToastController } from '@ionic/angular/lazy';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
@@ -11,6 +12,7 @@ import { TransactionService } from '../../services/transaction.service';
 import { CartPage } from './cart.page';
 import { ApiService } from '../../services/api.service';
 import { ProductService } from '../../services/product.service';
+import { CartPageModule } from './cart.module';
 
 describe('CartPage', () => {
   let cartService: CartService;
@@ -50,6 +52,7 @@ describe('CartPage', () => {
       toastControllerMock,
       apiService,
       productService,
+      { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
     );
     component.ngOnInit();
   });
@@ -286,5 +289,36 @@ describe('CartPage', () => {
       component.ngOnDestroy();
       vi.useRealTimers();
     }
+  });
+
+  it('renders an asynchronous checkout failure and enables retry without another interaction', async () => {
+    component.ngOnDestroy();
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [CartPageModule, RouterModule.forRoot([])],
+      providers: [{ provide: ToastController, useValue: toastControllerMock }],
+    }).compileComponents();
+    const cart = TestBed.inject(CartService);
+    cart.reconcileCatalog();
+    cart.add(1);
+    vi.spyOn(TestBed.inject(ApiService), 'get').mockReturnValue(of([
+      { id: 1, name: 'Pusat', address: 'Pusat', openingHours: '08-20', latitude: -7.25, longitude: 112.73 },
+    ]));
+    const response = new Subject<ApiTransaction>();
+    vi.spyOn(TestBed.inject(TransactionService), 'checkoutServer').mockReturnValue(response);
+    const fixture = TestBed.createComponent(CartPage);
+    fixture.detectChanges();
+    const button = [...fixture.nativeElement.querySelectorAll('ion-button')]
+      .find((element: unknown) => (element as HTMLElement).textContent?.includes('Konfirmasi Transaksi')) as HTMLElement & { disabled: boolean };
+    button.click();
+    await fixture.whenStable();
+    expect(button.textContent).toContain('Memproses');
+
+    response.error(new HttpErrorResponse({ status: 0 }));
+    await Promise.resolve();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Checkout gagal terhubung');
+    expect(button.textContent).toContain('Konfirmasi Transaksi');
+    expect(button.disabled).toBe(false);
   });
 });

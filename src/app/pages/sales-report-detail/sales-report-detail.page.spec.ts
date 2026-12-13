@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectorRef } from '@angular/core';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 
@@ -38,6 +39,7 @@ describe('SalesReportDetailPage', () => {
       route,
       transactionService,
       productService,
+      { markForCheck: () => undefined } as unknown as ChangeDetectorRef,
     );
   }
 

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -34,13 +34,17 @@ export class TransactionsPage implements OnInit, OnDestroy {
     timeZone: 'Asia/Jakarta',
   });
 
-  constructor(private readonly transactionService: TransactionService) {}
+  constructor(
+    private readonly transactionService: TransactionService,
+    private readonly changeDetector: ChangeDetectorRef,
+  ) {}
 
   ngOnInit(): void {
     this.transactionSubscription = this.transactionService.transactions$.subscribe(
       (transactions) => {
         this.transactions = transactions;
         this.dayGroups = this.transactionService.getDailyGroups();
+        this.changeDetector.markForCheck();
       },
     );
   }
@@ -61,6 +65,7 @@ export class TransactionsPage implements OnInit, OnDestroy {
       this.transactions = this.transactionService.getAll();
       this.dayGroups = this.transactionService.getDailyGroups();
       this.isLoading = false;
+      this.changeDetector.markForCheck();
     }
   }
 

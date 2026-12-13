@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { Subscription } from 'rxjs';
 import {
   Transaction,
@@ -27,7 +27,10 @@ export class SalesReportPage implements OnInit, OnDestroy {
     maximumFractionDigits: 0,
   });
 
-  constructor(private readonly transactionService: TransactionService) {}
+  constructor(
+    private readonly transactionService: TransactionService,
+    private readonly changeDetector: ChangeDetectorRef,
+  ) {}
 
   ngOnInit(): void {
     this.transactionSubscription = this.transactionService.transactions$.subscribe(
@@ -47,10 +50,12 @@ export class SalesReportPage implements OnInit, OnDestroy {
       next: (transactions) => {
         this.transactionService.syncFromServer(transactions);
         this.isLoading = false;
+        this.changeDetector.markForCheck();
       },
       error: () => {
         this.errorMessage = 'Laporan server gagal dimuat. Menampilkan data terakhir.';
         this.isLoading = false;
+        this.changeDetector.markForCheck();
       },
     });
   }
@@ -90,5 +95,6 @@ export class SalesReportPage implements OnInit, OnDestroy {
     this.dayGroups = this.transactionService.getDailyGroups();
     this.todaySales = this.transactionService.getTodayTotal();
     this.todayProfit = this.transactionService.getTodayProfit();
+    this.changeDetector.markForCheck();
   }
 }

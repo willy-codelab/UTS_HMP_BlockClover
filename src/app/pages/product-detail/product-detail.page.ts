@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ToastController } from '@ionic/angular/lazy';
 import { combineLatest, Subscription } from 'rxjs';
@@ -67,6 +67,7 @@ export class ProductDetailPage implements OnInit, OnDestroy {
     private readonly productService: ProductService,
     private readonly cartService: CartService,
     private readonly toastController: ToastController,
+    private readonly changeDetector: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
@@ -78,11 +79,13 @@ export class ProductDetailPage implements OnInit, OnDestroy {
             ? this.productService.getById(id)
             : undefined;
         this.imageUnavailable = false;
+        this.changeDetector.markForCheck();
       }),
     );
     this.subscriptions.add(
       this.cartService.itemCount$.subscribe((count) => {
         this.cartItemCount = count;
+        this.changeDetector.markForCheck();
       }),
     );
   }
