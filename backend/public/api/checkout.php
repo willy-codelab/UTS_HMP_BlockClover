@@ -44,6 +44,19 @@ try {
         sendJson(['message' => 'Cabang tidak ditemukan.'], 400);
     }
 
+    // Pemeriksaan ini memakai snapshot pertama setelah lock cabang didapat.
+    // Retry yang menunggu request pertama harus membaca hasil commit terbaru
+    // sebelum memvalidasi stok yang mungkin sudah habis oleh transaksi itu.
+    $existing->execute(['requestId' => $requestId]);
+    $row = $existing->fetch();
+    if ($row !== false) {
+        $db->rollBack();
+        if (!hash_equals($row['request_fingerprint'], $fingerprint)) {
+            sendJson(['message' => 'requestId sudah digunakan untuk payload berbeda.'], 409);
+        }
+        sendJson(transactionPayload($db, $row['id']));
+    }
+
     $lines = [];
     foreach ($normalized as $productId => $quantity) {
         $product = $db->prepare('SELECT id, name, purchase_price, selling_price, stock FROM products WHERE id = :id AND is_active = TRUE FOR UPDATE');
