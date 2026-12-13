@@ -68,6 +68,10 @@ export class CartPage implements OnInit, OnDestroy {
     return this.pendingDraftItemCount === 0;
   }
 
+  get hasPendingCheckout(): boolean {
+    return Boolean(this.cartService.getPendingCheckout());
+  }
+
   get hasStockConflict(): boolean {
     return (
       this.draftIssues.length > 0 ||

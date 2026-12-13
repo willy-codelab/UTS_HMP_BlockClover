@@ -9,6 +9,12 @@
 
 <ion-content [fullscreen]="true">
   <div class="cart-content">
+    <ion-card *ngIf="hasPendingCheckout" color="warning">
+      <ion-card-content>
+        Menunggu konfirmasi checkout. Coba ulang untuk memeriksa hasil transaksi
+        sebelum mengubah keranjang.
+      </ion-card-content>
+    </ion-card>
     <ion-text
       color="success"
       *ngIf="feedbackMessage"
@@ -52,6 +58,7 @@
             color="danger"
             slot="end"
             (click)="removeDraftIssue(issue)"
+            [disabled]="isCheckingOut || hasPendingCheckout"
           >
             Hapus
           </ion-button>
@@ -94,7 +101,7 @@
           <ion-button
             fill="clear"
             aria-label="Kurangi quantity"
-            [disabled]="item.quantity <= 1"
+            [disabled]="item.quantity <= 1 || isCheckingOut || hasPendingCheckout"
             (click)="decrease(item)"
           >
             <ion-icon slot="icon-only" name="remove-outline"></ion-icon>
@@ -107,13 +114,14 @@
             [max]="item.product.stock"
             [value]="item.quantity"
             aria-label="Quantity"
+            [disabled]="isCheckingOut || hasPendingCheckout"
             (ionChange)="onQuantityChange(item, $event)"
           ></ion-input>
 
           <ion-button
             fill="clear"
             aria-label="Tambah quantity"
-            [disabled]="item.quantity >= item.product.stock"
+            [disabled]="item.quantity >= item.product.stock || isCheckingOut || hasPendingCheckout"
             (click)="increase(item)"
           >
             <ion-icon slot="icon-only" name="add-outline"></ion-icon>
@@ -123,6 +131,7 @@
             color="danger"
             fill="clear"
             aria-label="Hapus produk"
+            [disabled]="isCheckingOut || hasPendingCheckout"
             (click)="remove(item)"
           >
             <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
@@ -141,7 +150,7 @@
     <ion-button
       *ngIf="!isCartEmpty"
       expand="block"
-      [disabled]="hasStockConflict || isCheckingOut"
+      [disabled]="(!hasPendingCheckout && hasStockConflict) || isCheckingOut"
       (click)="checkout()"
     >
       {{

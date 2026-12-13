@@ -148,4 +148,16 @@ describe('CartService', () => {
       Storage.prototype.setItem = original;
     }
   });
+
+  it('protects the submitted draft until checkout is confirmed or rejected', () => {
+    service.add(1);
+    service.prepareCheckout(service.getItems(), 1);
+    expect(() => service.add(2)).toThrow('menunggu konfirmasi');
+    expect(() => service.setQuantity(1, 2)).toThrow('menunggu konfirmasi');
+    expect(() => service.remove(1)).toThrow('menunggu konfirmasi');
+    expect(() => service.clear()).toThrow('menunggu konfirmasi');
+    expect(service.getItemCount()).toBe(1);
+    service.rejectCheckout();
+    expect(() => service.add(2)).not.toThrow();
+  });
 });

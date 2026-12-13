@@ -107,6 +107,7 @@ export class CartService {
   }
 
   setQuantity(productId: number, quantity: number): CartItem | undefined {
+    this.assertDraftEditable();
     this.assertProductId(productId);
     this.assertValidQuantity(quantity);
 
@@ -133,6 +134,7 @@ export class CartService {
   }
 
   remove(productId: number): boolean {
+    this.assertDraftEditable();
     this.assertProductId(productId);
     const removed = this.quantities.delete(productId);
 
@@ -156,6 +158,7 @@ export class CartService {
   }
 
   clear(): void {
+    this.assertDraftEditable();
     this.quantities.clear();
     this.persistQuantities();
     this.publishItems();
@@ -167,6 +170,12 @@ export class CartService {
       ...attempt,
       items: attempt.items.map(item => ({ ...item, product: { ...item.product } })),
     };
+  }
+
+  private assertDraftEditable(): void {
+    if (this.checkoutAttempt) {
+      throw new Error('Checkout sedang menunggu konfirmasi. Coba ulang checkout sebelum mengubah keranjang.');
+    }
   }
 
   prepareCheckout(items: CartItem[], branchId: number): CheckoutAttempt {
