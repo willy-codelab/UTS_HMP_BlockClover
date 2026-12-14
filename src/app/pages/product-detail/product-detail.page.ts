@@ -1,7 +1,7 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AlertController, ToastController } from '@ionic/angular/lazy';
-import { Subscription } from 'rxjs';
+import { combineLatest, Subscription } from 'rxjs';
 import { Product } from '../../models/product.model';
 import { CartService } from '../../services/cart.service';
 import { ProductService } from '../../services/product.service';
@@ -17,23 +17,10 @@ export class ProductDetailPage implements OnInit, OnDestroy {
   product?: Product;
   imageUnavailable = false;
   cartItemCount = 0;
+  readonly deleting = signal(false);
+  readonly deleteError = signal('');
 
   private readonly subscriptions = new Subscription();
-
-  private readonly rupiahFormatter = new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  });
-
-  constructor(
-    private readonly route: ActivatedRoute,
-    private readonly router: Router,
-    private readonly productService: ProductService,
-    private readonly cartService: CartService,
-    private readonly alertController: AlertController,
-    private readonly toastController: ToastController,
-  ) {}
 
   get productImageUrl(): string {
     return this.product?.imageUrl && !this.imageUnavailable
@@ -41,37 +28,6 @@ export class ProductDetailPage implements OnInit, OnDestroy {
       : this.product
         ? createProductImageDataUrl(this.product)
         : '';
-  }
-
-  ngOnInit(): void {
-    this.subscriptions.add(
-      this.route.paramMap.subscribe((params) => {
-        const id = Number(params.get('id'));
-        this.product =
-          Number.isSafeInteger(id) && id > 0
-            ? this.productService.getById(id)
-            : undefined;
-        this.imageUnavailable = false;
-      }),
-    );
-
-    this.subscriptions.add(
-      this.cartService.itemCount$.subscribe((count) => {
-        this.cartItemCount = count;
-      }),
-    );
-  }
-
-  ngOnDestroy(): void {
-    this.subscriptions.unsubscribe();
-  }
-
-  formatRupiah(amount: number): string {
-    return this.rupiahFormatter.format(amount);
-  }
-
-  onImageError(): void {
-    this.imageUnavailable = true;
   }
 
   async requestPurchase(): Promise<void> {
@@ -102,48 +58,77 @@ export class ProductDetailPage implements OnInit, OnDestroy {
     }
   }
 
-  async confirmDelete(): Promise<void> {
-    if (!this.product) {
-      return;
-    }
+  private readonly rupiahFormatter = new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  });
 
-    const alert = await this.alertController.create({
-      header: 'Hapus produk?',
-      message: `“${this.product.name}” akan dihapus dari katalog.`,
-      buttons: [
-        { text: 'Batal', role: 'cancel' },
-        { text: 'Hapus', role: 'confirm' },
-      ],
-    });
+  constructor(
+    private readonly route: ActivatedRoute,
+    private readonly productService: ProductService,
+    private readonly cartService: CartService,
+    private readonly toastController: ToastController,
+    private readonly changeDetector: ChangeDetectorRef,
+    private readonly router: Router,
+    private readonly alertController: AlertController,
+  ) {}
 
-    await alert.present();
-
-    const { role } = await alert.onDidDismiss();
-
-    if (role !== 'confirm') {
-      return;
-    }
-
-    this.productService.deleteFromApi(this.product.id).subscribe({
-      next: () => {
-        this.productService.loadFromApi();
-        void this.router.navigateByUrl('/tabs/products');
-      },
-      error: (error: unknown) => {
-        console.error('Produk gagal dihapus:', error);
-        void this.showDeleteError();
-      },
-    });
+  ngOnInit(): void {
+    this.subscriptions.add(
+      combineLatest([this.route.paramMap, this.productService.products$]).subscribe(([params]) => {
+        const id = Number(params.get('id'));
+        this.product =
+          Number.isSafeInteger(id) && id > 0
+            ? this.productService.getById(id)
+            : undefined;
+        this.imageUnavailable = false;
+        this.changeDetector.markForCheck();
+      }),
+    );
+    this.subscriptions.add(
+      this.cartService.itemCount$.subscribe((count) => {
+        this.cartItemCount = count;
+        this.changeDetector.markForCheck();
+      }),
+    );
   }
 
-  private async showDeleteError(): Promise<void> {
-    const toast = await this.toastController.create({
-      message: 'Produk gagal dihapus. Periksa koneksi backend.',
-      color: 'danger',
-      duration: 2500,
-      position: 'top',
-    });
+  ngOnDestroy(): void {
+    this.subscriptions.unsubscribe();
+  }
 
-    await toast.present();
+  formatRupiah(amount: number): string {
+    return this.rupiahFormatter.format(amount);
+  }
+
+  onImageError(): void {
+    this.imageUnavailable = true;
+  }
+
+  async confirmDelete(): Promise<void> {
+    if (!this.product || this.deleting()) return;
+    const product = this.product;
+    this.deleting.set(true);
+    this.deleteError.set('');
+    try {
+      const alert = await this.alertController.create({
+        header: 'Hapus produk?',
+        message: `“${product.name}” akan dihapus dari katalog.`,
+        buttons: [
+          { text: 'Batal', role: 'cancel' },
+          { text: 'Hapus', role: 'confirm' },
+        ],
+      });
+      await alert.present();
+      const { role } = await alert.onDidDismiss();
+      if (role !== 'confirm') return;
+      await this.productService.deleteFromApi(product.id);
+      await this.router.navigateByUrl('/tabs/products');
+    } catch {
+      this.deleteError.set('Produk gagal dihapus. Periksa koneksi backend lalu coba lagi.');
+    } finally {
+      this.deleting.set(false);
+    }
   }
 }

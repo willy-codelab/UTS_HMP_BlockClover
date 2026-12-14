@@ -1,10 +1,11 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { Subscription } from 'rxjs';
 import {
   Transaction,
   TransactionDayGroup,
 } from '../../models/transaction.model';
 import { TransactionService } from '../../services/transaction.service';
+import { formatJakartaDay } from '../../utils/transaction-date.util';
 
 @Component({
   selector: 'app-sales-report',
@@ -16,6 +17,8 @@ export class SalesReportPage implements OnInit, OnDestroy {
   dayGroups: TransactionDayGroup[] = [];
   todaySales = 0;
   todayProfit = 0;
+  isLoading = false;
+  errorMessage = '';
   private transactionSubscription?: Subscription;
 
   private readonly rupiahFormatter = new Intl.NumberFormat('id-ID', {
@@ -24,7 +27,10 @@ export class SalesReportPage implements OnInit, OnDestroy {
     maximumFractionDigits: 0,
   });
 
-  constructor(private readonly transactionService: TransactionService) {}
+  constructor(
+    private readonly transactionService: TransactionService,
+    private readonly changeDetector: ChangeDetectorRef,
+  ) {}
 
   ngOnInit(): void {
     this.transactionSubscription = this.transactionService.transactions$.subscribe(
@@ -38,6 +44,20 @@ export class SalesReportPage implements OnInit, OnDestroy {
 
   ionViewWillEnter(): void {
     this.refreshReport();
+    this.isLoading = true;
+    this.errorMessage = '';
+    this.transactionService.getAllFromServer().subscribe({
+      next: (transactions) => {
+        this.transactionService.syncFromServer(transactions);
+        this.isLoading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: () => {
+        this.errorMessage = 'Laporan server gagal dimuat. Menampilkan data terakhir.';
+        this.isLoading = false;
+        this.changeDetector.markForCheck();
+      },
+    });
   }
 
   formatRupiah(value: number): string {
@@ -45,15 +65,14 @@ export class SalesReportPage implements OnInit, OnDestroy {
   }
 
   formatDay(dateKey: string): string {
-    return new Intl.DateTimeFormat('id-ID', { dateStyle: 'full' }).format(
-      new Date(`${dateKey}T12:00:00`),
-    );
+    return formatJakartaDay(dateKey);
   }
 
   formatTime(dateValue: string): string {
     return new Intl.DateTimeFormat('id-ID', {
       hour: '2-digit',
       minute: '2-digit',
+      timeZone: 'Asia/Jakarta',
     }).format(new Date(dateValue));
   }
 
@@ -76,5 +95,6 @@ export class SalesReportPage implements OnInit, OnDestroy {
     this.dayGroups = this.transactionService.getDailyGroups();
     this.todaySales = this.transactionService.getTodayTotal();
     this.todayProfit = this.transactionService.getTodayProfit();
+    this.changeDetector.markForCheck();
   }
 }

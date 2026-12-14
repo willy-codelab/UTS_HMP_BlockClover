@@ -1,5 +1,7 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { throwError } from 'rxjs';
 import { TransactionService } from '../../services/transaction.service';
 import { TransactionDetailPageModule } from './transactiondetails.module';
 import { TransactionDetailPage } from './transactiondetails.page';
@@ -24,6 +26,8 @@ describe('TransactionDetailPage', () => {
           provide: TransactionService,
           useValue: {
             getById: () => undefined,
+            getByIdFromServer: () =>
+              throwError(() => new HttpErrorResponse({ status: 404 })),
           },
         },
       ],
@@ -34,9 +38,11 @@ describe('TransactionDetailPage', () => {
     fixture.detectChanges();
   });
 
-  it('should handle a transaction ID that does not exist', () => {
-    component.ionViewWillEnter();
+  it('shows a not-found state for a server 404 response', async () => {
+    await component.ionViewWillEnter();
 
     expect(component.transaction).toBeUndefined();
+    expect(component.isNotFound).toBe(true);
+    expect(component.errorMessage).toContain('tidak ditemukan');
   });
 });

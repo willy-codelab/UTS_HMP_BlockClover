@@ -18,6 +18,13 @@
 </ion-header>
 
 <ion-content [fullscreen]="true">
+  <ion-progress-bar *ngIf="productService.loading()" type="indeterminate"></ion-progress-bar>
+  <div class="ion-padding" *ngIf="productService.offline() || productService.error() || productService.cacheError()">
+    <p role="status">{{ productService.offline() ? 'Mode offline. Menampilkan katalog terakhir.' : productService.error() }}</p>
+    <p>{{ productService.cacheError() }}</p>
+    <ion-button *ngIf="productService.error()" (click)="productService.refresh()" [disabled]="productService.loading()">Coba Lagi</ion-button>
+  </div>
+  <p class="ion-padding" *ngIf="productService.savedAt() as savedAt">Terakhir tersimpan {{ savedAt | date:'dd/MM/yyyy HH:mm' }}</p>
   <ion-searchbar
     [(ngModel)]="searchQuery"
     placeholder="Cari nama atau kategori produk"

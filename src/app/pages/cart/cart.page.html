@@ -9,6 +9,26 @@
 
 <ion-content [fullscreen]="true">
   <div class="cart-content">
+    <ion-item>
+      <ion-select label="Cabang checkout" labelPlacement="stacked"
+        [value]="selectedBranchId()"
+        [disabled]="isCheckingOut || hasPendingCheckout || branchesLoading()"
+        (ionChange)="selectBranch($event.detail.value)">
+        <ion-select-option *ngFor="let branch of branches()" [value]="branch.id">
+          {{ branch.name }}
+        </ion-select-option>
+      </ion-select>
+    </ion-item>
+    <ion-progress-bar *ngIf="branchesLoading()" type="indeterminate"></ion-progress-bar>
+    <ion-text *ngIf="branchesError()" color="danger"><p role="alert">{{ branchesError() }}</p></ion-text>
+    <ion-button *ngIf="branchesError()" (click)="loadBranches()" [disabled]="branchesLoading()">Muat Ulang Cabang</ion-button>
+    <p *ngIf="!branchesLoading() && !branchesError() && branches().length === 0">Belum ada cabang aktif.</p>
+    <ion-card *ngIf="hasPendingCheckout" color="warning">
+      <ion-card-content>
+        Menunggu konfirmasi checkout. Coba ulang untuk memeriksa hasil transaksi
+        sebelum mengubah keranjang.
+      </ion-card-content>
+    </ion-card>
     <ion-text
       color="success"
       *ngIf="feedbackMessage"
@@ -27,6 +47,39 @@
       <p>{{ errorMessage }}</p>
     </ion-text>
 
+    <ion-card
+      color="medium"
+      *ngIf="catalogPhase === 'unavailable' && pendingDraftItemCount > 0"
+    >
+      <ion-card-content>
+        Memulihkan {{ pendingDraftItemCount }} item draft. Menunggu katalog tersedia.
+      </ion-card-content>
+    </ion-card>
+
+    <ion-card
+      color="warning"
+      *ngIf="catalogPhase === 'ready' && draftIssues.length > 0"
+    >
+      <ion-card-header>
+        <ion-card-title>Draft perlu diperbaiki</ion-card-title>
+      </ion-card-header>
+
+      <ion-list>
+        <ion-item *ngFor="let issue of draftIssues">
+          <ion-label>{{ getDraftIssueMessage(issue) }}</ion-label>
+          <ion-button
+            fill="clear"
+            color="danger"
+            slot="end"
+            (click)="removeDraftIssue(issue)"
+            [disabled]="isCheckingOut || hasPendingCheckout"
+          >
+            Hapus
+          </ion-button>
+        </ion-item>
+      </ion-list>
+    </ion-card>
+
     <ion-card color="warning" *ngIf="hasStockConflict">
       <ion-card-content>
         Stok berubah setelah produk masuk ke keranjang. Sesuaikan quantity sebelum
@@ -41,7 +94,7 @@
       <ion-button routerLink="/tabs/products">Lihat Produk</ion-button>
     </div>
 
-    <ion-list *ngIf="!isCartEmpty">
+    <ion-list *ngIf="items.length > 0">
       <ion-item *ngFor="let item of items; trackBy: trackByProductId" [class.item-feedback]="feedbackProductId === item.product.id && feedbackActive">
         <ion-thumbnail slot="start">
           <img
@@ -62,7 +115,7 @@
           <ion-button
             fill="clear"
             aria-label="Kurangi quantity"
-            [disabled]="item.quantity <= 1"
+            [disabled]="item.quantity <= 1 || isCheckingOut || hasPendingCheckout"
             (click)="decrease(item)"
           >
             <ion-icon slot="icon-only" name="remove-outline"></ion-icon>
@@ -75,13 +128,14 @@
             [max]="item.product.stock"
             [value]="item.quantity"
             aria-label="Quantity"
+            [disabled]="isCheckingOut || hasPendingCheckout"
             (ionChange)="onQuantityChange(item, $event)"
           ></ion-input>
 
           <ion-button
             fill="clear"
             aria-label="Tambah quantity"
-            [disabled]="item.quantity >= item.product.stock"
+            [disabled]="item.quantity >= item.product.stock || isCheckingOut || hasPendingCheckout"
             (click)="increase(item)"
           >
             <ion-icon slot="icon-only" name="add-outline"></ion-icon>
@@ -91,6 +145,7 @@
             color="danger"
             fill="clear"
             aria-label="Hapus produk"
+            [disabled]="isCheckingOut || hasPendingCheckout"
             (click)="remove(item)"
           >
             <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
@@ -109,7 +164,7 @@
     <ion-button
       *ngIf="!isCartEmpty"
       expand="block"
-      [disabled]="hasStockConflict || isCheckingOut"
+      [disabled]="(!hasPendingCheckout && (hasStockConflict || !selectedBranchId())) || isCheckingOut"
       (click)="checkout()"
     >
       {{

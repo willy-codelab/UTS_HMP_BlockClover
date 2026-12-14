@@ -1,16 +1,12 @@
+import { Component, OnInit, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import {
-  Camera,
-  CameraResultType,
-  CameraSource,
-} from '@capacitor/camera';
-import { Component, OnInit } from '@angular/core';
 import { FormBuilder, Validators } from '@angular/forms';
-import { ToastController } from '@ionic/angular/lazy';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Product, ProductPayload } from '../../models/product.model';
-import { ApiService } from '../../services/api.service';
+import { ProductPayload } from '../../models/product.model';
 import { ProductService } from '../../services/product.service';
+import { ApiService } from '../../services/api.service';
+import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { firstValueFrom, timeout } from 'rxjs';
 
 @Component({
   selector: 'app-product-form',
@@ -21,12 +17,13 @@ import { ProductService } from '../../services/product.service';
 export class ProductFormPage implements OnInit {
   isEditMode = false;
   productNotFound = false;
-  isSaving = false;
+  readonly saving = signal(false);
+  readonly saveError = signal('');
+  readonly selectingPhoto = signal(false);
+  readonly photoError = signal('');
   selectedPhotoDataUrl: string | null = null;
   selectedImagePreview = '';
-
   private productId: number | null = null;
-  private currentSold = 0;
 
   readonly productForm = this.formBuilder.nonNullable.group({
     name: ['', [Validators.required, Validators.pattern(/\S/)]],
@@ -35,7 +32,11 @@ export class ProductFormPage implements OnInit {
     sellingPrice: [0, [Validators.required, Validators.min(1)]],
     stock: [
       0,
-      [Validators.required, Validators.min(0), Validators.pattern(/^\d+$/)],
+      [
+        Validators.required,
+        Validators.min(0),
+        Validators.pattern(/^\d+$/),
+      ],
     ],
     imageUrl: [''],
   });
@@ -43,21 +44,20 @@ export class ProductFormPage implements OnInit {
   constructor(
     private readonly formBuilder: FormBuilder,
     private readonly productService: ProductService,
-    private readonly apiService: ApiService,
     private readonly route: ActivatedRoute,
     private readonly router: Router,
-    private readonly toastController: ToastController,
+    private readonly apiService: ApiService,
   ) {}
 
   ngOnInit(): void {
-    this.route.paramMap.subscribe((params) => {
+    this.route.paramMap.subscribe(params => {
       const idParam = params.get('id');
       this.isEditMode = idParam !== null;
       this.productNotFound = false;
       this.productId = null;
       this.selectedPhotoDataUrl = null;
       this.selectedImagePreview = '';
-      this.currentSold = 0;
+      this.photoError.set('');
 
       if (idParam === null) {
         this.productForm.reset({
@@ -72,7 +72,7 @@ export class ProductFormPage implements OnInit {
       }
 
       const id = Number(idParam);
-      const product: Product | undefined =
+      const product =
         Number.isSafeInteger(id) && id > 0
           ? this.productService.getById(id)
           : undefined;
@@ -83,9 +83,7 @@ export class ProductFormPage implements OnInit {
       }
 
       this.productId = product.id;
-      this.currentSold = product.sold;
       this.selectedImagePreview = product.imageUrl ?? '';
-
       this.productForm.patchValue({
         name: product.name,
         category: product.category,
@@ -97,31 +95,9 @@ export class ProductFormPage implements OnInit {
     });
   }
 
-  async selectPhoto(): Promise<void> {
-    try {
-      const photo = await Camera.getPhoto({
-        quality: 75,
-        width: 1200,
-        height: 1200,
-        allowEditing: true,
-        resultType: CameraResultType.DataUrl,
-        source: CameraSource.Prompt,
-        webUseInput: true,
-      });
-
-      if (!photo.dataUrl) {
-        throw new Error('Foto tidak menghasilkan data yang bisa di-upload.');
-      }
-
-      this.selectedPhotoDataUrl = photo.dataUrl;
-      this.selectedImagePreview = photo.dataUrl;
-    } catch (error) {
-      console.error('Pemilihan foto dibatalkan atau gagal:', error);
-    }
-  }
-
-  submit(): void {
-    if (this.productNotFound || this.productForm.invalid || this.isSaving) {
+  async submit(): Promise<void> {
+    if (this.saving() || this.selectingPhoto()) return;
+    if (this.productNotFound || this.productForm.invalid) {
       this.productForm.markAllAsTouched();
       return;
     }
@@ -136,84 +112,69 @@ export class ProductFormPage implements OnInit {
       imageUrl: value.imageUrl.trim() || undefined,
     };
 
-    this.isSaving = true;
-
-    if (this.selectedPhotoDataUrl) {
-      const imageFields = new URLSearchParams();
-      imageFields.set('base64', this.selectedPhotoDataUrl);
-
-      this.apiService
-        .post<{ imageUrl: string }>('upload_image.php', imageFields)
-        .subscribe({
-          next: (result) => this.saveProduct(payload, result.imageUrl),
-          error: (error: unknown) => {
-            this.isSaving = false;
-            console.error('Foto gagal di-upload:', error);
-            void this.showSaveError(error);
-          },
-        });
-
-      return;
-    }
-
-    this.saveProduct(payload, payload.imageUrl);
-  }
-
-  private saveProduct(
-    payload: ProductPayload,
-    imageUrl: string | undefined,
-  ): void {
-    const fields = new URLSearchParams();
-    fields.set('name', payload.name);
-    fields.set('category', payload.category);
-    fields.set('purchasePrice', String(payload.purchasePrice));
-    fields.set('sellingPrice', String(payload.sellingPrice));
-    fields.set('stock', String(payload.stock));
-    fields.set('imageUrl', imageUrl ?? '');
-
-    let endpoint: string;
-
-    if (this.isEditMode) {
-      if (this.productId === null) {
-        this.isSaving = false;
-        this.productNotFound = true;
-        return;
+    this.saving.set(true);
+    this.saveError.set('');
+    this.productForm.disable({ emitEvent: false });
+    try {
+      if (this.selectedPhotoDataUrl) {
+        const fields = new URLSearchParams();
+        fields.set('base64', this.selectedPhotoDataUrl);
+        const result = await firstValueFrom(
+          this.apiService.post<{ imageUrl: string }>('upload_image.php', fields).pipe(timeout(15000)),
+        );
+        if (typeof result.imageUrl !== 'string' || !result.imageUrl.trim()) {
+          throw new Error('Upload tidak mengembalikan URL foto yang valid.');
+        }
+        payload.imageUrl = result.imageUrl;
+        this.productForm.patchValue({ imageUrl: result.imageUrl });
+        this.selectedPhotoDataUrl = null;
+        this.selectedImagePreview = result.imageUrl;
       }
-
-      endpoint = 'update_product.php';
-      fields.set('id', String(this.productId));
-      fields.set('sold', String(this.currentSold));
-    } else {
-      endpoint = 'new_product.php';
-      fields.set('sold', '0');
+      if (this.isEditMode) {
+        if (this.productId === null) {
+          this.productNotFound = true;
+          return;
+        }
+        await this.productService.update(this.productId, payload);
+      } else {
+        await this.productService.add(payload);
+      }
+      await this.router.navigateByUrl('/tabs/products');
+    } catch (error) {
+      let message = 'Produk gagal disimpan. Isian tetap tersedia.';
+      if (error instanceof HttpErrorResponse && typeof error.error?.message === 'string') {
+        message = error.error.message;
+      } else if (error instanceof Error) {
+        message = error.message;
+      }
+      this.saveError.set(message);
+    } finally {
+      this.productForm.enable({ emitEvent: false });
+      this.saving.set(false);
     }
-
-    this.apiService.post<Product>(endpoint, fields).subscribe({
-      next: () => {
-        this.productService.loadFromApi();
-        void this.router.navigateByUrl('/tabs/products');
-      },
-      error: (error: unknown) => {
-        this.isSaving = false;
-        console.error('Produk gagal disimpan:', error);
-        void this.showSaveError(error);
-      },
-    });
   }
 
-  private async showSaveError(error: unknown): Promise<void> {
-    const message =
-      error instanceof HttpErrorResponse && error.error?.message
-        ? error.error.message
-        : 'Produk gagal disimpan. Periksa koneksi backend.';
-
-    const toast = await this.toastController.create({
-      message,
-      color: 'danger',
-      duration: 2500,
-      position: 'top',
-    });
-
-    await toast.present();
+  async selectPhoto(): Promise<void> {
+    if (this.saving() || this.selectingPhoto()) return;
+    this.selectingPhoto.set(true);
+    this.photoError.set('');
+    try {
+      const photo = await Camera.getPhoto({
+        quality: 75,
+        width: 1200,
+        height: 1200,
+        allowEditing: true,
+        resultType: CameraResultType.DataUrl,
+        source: CameraSource.Prompt,
+        webUseInput: true,
+      });
+      if (!photo.dataUrl) throw new Error('Data foto tidak tersedia.');
+      this.selectedPhotoDataUrl = photo.dataUrl;
+      this.selectedImagePreview = photo.dataUrl;
+    } catch {
+      this.photoError.set('Pemilihan foto dibatalkan atau tidak dapat diakses. Isian tetap tersimpan; coba lagi.');
+    } finally {
+      this.selectingPhoto.set(false);
+    }
   }
 }

@@ -23,6 +23,8 @@
 </ion-header>
 
 <ion-content [fullscreen]="true">
+  <ion-progress-bar *ngIf="deleting()" type="indeterminate"></ion-progress-bar>
+  <p class="ion-padding" role="alert" *ngIf="deleteError()">{{ deleteError() }}</p>
   <ng-container *ngIf="product as item; else notFound">
     <div class="product-image">
       <img
@@ -63,6 +65,7 @@
         <ion-button
           expand="block"
           color="danger"
+          [disabled]="deleting()"
           (click)="confirmDelete()"
         >
           Hapus Produk

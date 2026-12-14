@@ -265,13 +265,15 @@ npm run lint
 Fondasi UAS dan kontrak untuk pengembangan API bersama tersedia di
 [panduan backend W1](backend/README.md).
 
-SIMOBILE belum menggunakan API atau backend eksternal.
+Produk dan transaksi menggunakan API PHP/MySQL. Katalog terakhir yang berhasil
+dimuat disimpan di IndexedDB untuk mode offline. Setup API mengikuti panduan
+backend W1 di atas.
 
 Data berikut disimpan secara lokal pada browser atau perangkat:
 
-- Produk dan perubahan produk.
+- Snapshot katalog di IndexedDB.
 - Isi dan quantity keranjang.
-- Riwayat transaksi.
+- Salinan terakhir riwayat transaksi dari server.
 - Preferensi dark mode.
 
 Data local storage dapat dihapus melalui developer tools browser jika aplikasi perlu dikembalikan ke kondisi awal.

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { combineLatest, Subscription } from 'rxjs';
 import { Product } from '../../models/product.model';
 import { ProductService } from '../../services/product.service';
@@ -17,6 +17,8 @@ export class DashboardPage implements OnInit, OnDestroy {
   todayTotal = 0;
   todayProfit = 0;
   topProducts: Product[] = [];
+  isLoading = false;
+  errorMessage = '';
 
   private dataSubscription?: Subscription;
 
@@ -29,7 +31,8 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   constructor(
     private readonly productService: ProductService,
-    private readonly transactionService: TransactionService
+    private readonly transactionService: TransactionService,
+    private readonly changeDetector: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
@@ -45,6 +48,20 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   ionViewWillEnter(): void {
     this.refreshSummary();
+    this.isLoading = true;
+    this.errorMessage = '';
+    this.transactionService.getAllFromServer().subscribe({
+      next: (transactions) => {
+        this.transactionService.syncFromServer(transactions);
+        this.isLoading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: () => {
+        this.errorMessage = 'Data server gagal dimuat. Menampilkan data terakhir.';
+        this.isLoading = false;
+        this.changeDetector.markForCheck();
+      },
+    });
   }
 
   private refreshSummary(): void {
@@ -54,6 +71,7 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.todayTotal = this.transactionService.getTodayTotal();
     this.todayProfit = this.transactionService.getTodayProfit();
     this.topProducts = this.productService.getTopSelling(3);
+    this.changeDetector.markForCheck();
   }
 
   formatRupiah(amount: number): string {

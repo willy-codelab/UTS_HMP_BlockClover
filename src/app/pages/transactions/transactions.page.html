@@ -5,6 +5,8 @@
 </ion-header>
 
 <ion-content [fullscreen]="true">
+  <ion-progress-bar *ngIf="isLoading" type="indeterminate"></ion-progress-bar>
+  <ion-text color="danger" *ngIf="errorMessage"><p class="ion-padding">{{ errorMessage }}</p></ion-text>
   <ion-header collapse="condense">
     <ion-toolbar>
       <ion-title size="large">Riwayat Transaksi</ion-title>
@@ -34,6 +36,7 @@
           <ion-label>
             <h2>{{ formatDate(transaction.createdAt) }}</h2>
             <p>{{ getItemSummary(transaction) }}</p>
+            <p *ngIf="transaction.branchId">Cabang {{ transaction.branchId }}</p>
             <p class="transaction-id">{{ transaction.id }}</p>
           </ion-label>
 

@@ -1,12 +1,20 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, signal } from '@angular/core';
 import { CartItem } from '../../models/cart-item.model';
 import { Product } from '../../models/product.model';
-import { CartService } from '../../services/cart.service';
+import {
+  CartCatalogPhase,
+  CartDraftIssue,
+  CartService,
+} from '../../services/cart.service';
 import { Router } from '@angular/router';
 import { ToastController } from '@ionic/angular/lazy';
 import { TransactionService } from '../../services/transaction.service';
-import { Subscription } from 'rxjs';
+import { ApiTransaction, Branch } from '../../models/api.model';
+import { firstValueFrom, Subscription, finalize, timeout, TimeoutError } from 'rxjs';
+import { ApiService } from '../../services/api.service';
 import { createProductImageDataUrl } from '../../utils/product-image.util';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ProductService } from '../../services/product.service';
 
 @Component({
   selector: 'app-cart',
@@ -23,6 +31,14 @@ export class CartPage implements OnInit, OnDestroy {
   feedbackActive = false;
   errorFeedbackActive = false;
   isCheckingOut = false;
+  catalogPhase: CartCatalogPhase = 'unavailable';
+  draftIssues: CartDraftIssue[] = [];
+  pendingDraftItemCount = 0;
+  readonly branches = signal<Branch[]>([]);
+  readonly branchesLoading = signal(false);
+  readonly branchesError = signal('');
+  readonly selectedBranchId = signal<number | undefined>(undefined);
+  private branchSubscription?: Subscription;
 
   private cartHasLoaded = false;
   private readonly knownProductIds = new Set<number>();
@@ -36,10 +52,14 @@ export class CartPage implements OnInit, OnDestroy {
     private readonly cartService: CartService,
     private readonly transactionService: TransactionService,
     private readonly router: Router,
-    private readonly toastController: ToastController
+    private readonly toastController: ToastController,
+    private readonly apiService: ApiService,
+    private readonly productService: ProductService,
+    private readonly changeDetector: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
+    this.loadBranches();
     this.cartSubscription = this.cartService.items$.subscribe(() => {
       this.refreshCart();
     });
@@ -47,6 +67,7 @@ export class CartPage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.cartSubscription?.unsubscribe();
+    this.branchSubscription?.unsubscribe();
     this.clearTimers();
   }
 
@@ -55,11 +76,44 @@ export class CartPage implements OnInit, OnDestroy {
   }
 
   get isCartEmpty(): boolean {
-    return this.items.length === 0;
+    return this.pendingDraftItemCount === 0;
+  }
+
+  get hasPendingCheckout(): boolean {
+    return Boolean(this.cartService.getPendingCheckout());
+  }
+
+  loadBranches(): void {
+    if (this.branchesLoading()) return;
+    this.branchesLoading.set(true);
+    this.branchesError.set('');
+    this.branchSubscription = this.apiService.get<Branch[]>('branches.php')
+      .pipe(timeout(15000), finalize(() => this.branchesLoading.set(false)))
+      .subscribe({
+        next: branches => {
+          this.branches.set(branches);
+          const pending = this.cartService.getPendingCheckout();
+          const selected = pending?.branchId ?? this.selectedBranchId();
+          this.selectedBranchId.set(pending?.branchId ??
+            branches.find(branch => branch.id === selected)?.id ?? branches[0]?.id);
+        },
+        error: () => this.branchesError.set('Daftar cabang gagal dimuat. Coba lagi sebelum checkout.'),
+      });
+  }
+
+  selectBranch(value: unknown): void {
+    if (this.hasPendingCheckout || this.isCheckingOut) return;
+    const id = Number(value);
+    if (this.branches().some(branch => branch.id === id)) {
+      this.selectedBranchId.set(id);
+    }
   }
 
   get hasStockConflict(): boolean {
-    return this.items.some((item) => item.quantity > item.product.stock);
+    return (
+      this.draftIssues.length > 0 ||
+      this.items.some((item) => item.quantity > item.product.stock)
+    );
   }
 
   increase(item: CartItem): void {
@@ -120,12 +174,33 @@ export class CartPage implements OnInit, OnDestroy {
     }
   }
 
+  removeDraftIssue(issue: CartDraftIssue): void {
+    if (this.cartService.remove(issue.productId)) {
+      this.showFeedback('Item draft dihapus dari keranjang.');
+    }
+  }
+
+  getDraftIssueMessage(issue: CartDraftIssue): string {
+    return this.cartService.getDraftIssueMessage(issue);
+  }
+
   async checkout(): Promise<void> {
     if (this.isCheckingOut) {
       return;
     }
 
-    const cartSnapshot = this.cartService.getItems();
+    const pending = this.cartService.getPendingCheckout();
+    const branchId = pending?.branchId ?? this.selectedBranchId();
+    if (!branchId || (!pending && !this.branches().some(branch => branch.id === branchId))) {
+      this.showError('Pilih cabang aktif sebelum checkout.');
+      return;
+    }
+    if (!pending && this.catalogPhase === 'unavailable') {
+      this.showError('Katalog belum siap. Tunggu pemulihan draft selesai.');
+      return;
+    }
+
+    const cartSnapshot = pending?.items ?? this.cartService.getItems();
 
     if (cartSnapshot.length === 0) {
       this.showError(
@@ -134,51 +209,74 @@ export class CartPage implements OnInit, OnDestroy {
       return;
     }
 
-    if (cartSnapshot.some((item) => item.quantity > item.product.stock)) {
+    if (!pending && this.hasStockConflict) {
       this.showError(
         'Stok salah satu produk berubah. Perbarui quantity sebelum mengonfirmasi transaksi.'
       );
       return;
     }
 
-    this.isCheckingOut = true;
+    let attempt;
+    try {
+      attempt = this.cartService.prepareCheckout(cartSnapshot, branchId);
+    } catch (error) {
+      this.showError(this.toMessage(error));
+      return;
+    }
 
-    let transaction;
+    this.isCheckingOut = true;
+    this.errorMessage = '';
+    let transaction: ApiTransaction;
 
     try {
-      transaction = this.transactionService.checkout(cartSnapshot);
+      transaction = await firstValueFrom(
+        this.transactionService.checkoutServer(
+          attempt.items,
+          attempt.branchId,
+          attempt.requestId,
+        ).pipe(timeout(15000)),
+      );
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && [400, 404, 409].includes(error.status)) {
+        try {
+          this.cartService.rejectCheckout();
+          void this.productService.refresh();
+        } catch {
+          this.showError('Gagal memperbarui draft. Coba ulang untuk memastikan hasil checkout.');
+          this.isCheckingOut = false;
+          return;
+        }
+      }
+      this.showError(this.getCheckoutErrorMessage(error));
+      this.refreshCart();
+      this.isCheckingOut = false;
+      return;
+    }
+
+    this.transactionService.recordServerTransaction(transaction);
+    try {
+      this.cartService.completeCheckout();
     } catch {
-      this.showError(
-        'Transaksi gagal disimpan. Keranjang tetap dipertahankan, silakan coba lagi.'
-      );
-      this.refreshCart();
+      this.showError('Transaksi tersimpan di server. Coba ulang untuk menyelesaikan pembersihan draft.');
       this.isCheckingOut = false;
       return;
     }
-
-    if (!transaction) {
-      this.showError(
-        'Transaksi gagal karena stok atau data produk sudah tidak valid. Keranjang tetap dipertahankan.'
-      );
-      this.refreshCart();
-      this.isCheckingOut = false;
-      return;
-    }
-
-    this.cartService.clear();
+    void this.productService.refresh();
     this.refreshCart();
     void this.presentCheckoutSuccess(transaction.total);
+    this.isCheckingOut = false;
 
     try {
       const navigated = await this.router.navigateByUrl('/tabs/transactions');
 
       if (!navigated) {
-        this.showFeedback(
-          'Transaksi berhasil dan telah masuk ke riwayat.'
-        );
+        this.showFeedback('Transaksi berhasil. Buka Riwayat untuk melihat detailnya.');
       }
-    } finally {
-      this.isCheckingOut = false;
+    } catch (error) {
+      this.showFeedback(
+        'Transaksi berhasil, tetapi halaman Riwayat tidak dapat dibuka.',
+      );
+      console.error('Gagal membuka riwayat setelah checkout.', error);
     }
   }
 
@@ -205,6 +303,7 @@ export class CartPage implements OnInit, OnDestroy {
   }
 
   private refreshCart(): void {
+    const draftStatus = this.cartService.getDraftStatus();
     const nextItems = this.cartService.getItems();
     const addedItems = this.cartHasLoaded
       ? nextItems.filter((item) => !this.knownProductIds.has(item.product.id))
@@ -212,10 +311,14 @@ export class CartPage implements OnInit, OnDestroy {
 
     this.items = nextItems;
     this.total = this.cartService.getTotal();
+    this.catalogPhase = draftStatus.phase;
+    this.pendingDraftItemCount = draftStatus.pendingItemCount;
+    this.draftIssues = draftStatus.issues;
 
     this.knownProductIds.clear();
     this.items.forEach((item) => this.knownProductIds.add(item.product.id));
     this.cartHasLoaded = true;
+    this.changeDetector.markForCheck();
 
     if (addedItems.length > 0) {
       const [addedItem] = addedItems;
@@ -241,10 +344,35 @@ export class CartPage implements OnInit, OnDestroy {
     }
   }
 
+  private getCheckoutErrorMessage(error: unknown): string {
+    if (error instanceof TimeoutError) {
+      return 'Server belum memberi konfirmasi. Keranjang tetap disimpan; coba ulang untuk memeriksa hasil checkout.';
+    }
+    if (error instanceof HttpErrorResponse) {
+      const payload: unknown = error.error;
+
+      if (
+        typeof payload === 'object' &&
+        payload !== null &&
+        'message' in payload &&
+        typeof payload.message === 'string'
+      ) {
+        return payload.message;
+      }
+
+      return 'Checkout gagal terhubung ke server. Keranjang tetap dipertahankan; coba lagi.';
+    }
+
+    return error instanceof Error
+      ? error.message
+      : 'Checkout gagal. Keranjang tetap dipertahankan; coba lagi.';
+  }
+
   private showFeedback(message: string, productId: number | null = null): void {
     this.feedbackMessage = message;
     this.feedbackProductId = productId;
     this.feedbackActive = false;
+    this.changeDetector.markForCheck();
 
     if (this.feedbackStartTimer) {
       clearTimeout(this.feedbackStartTimer);
@@ -256,11 +384,13 @@ export class CartPage implements OnInit, OnDestroy {
 
     this.feedbackStartTimer = setTimeout(() => {
       this.feedbackActive = true;
+      this.changeDetector.markForCheck();
 
       this.feedbackDismissTimer = setTimeout(() => {
         this.feedbackActive = false;
         this.feedbackMessage = '';
         this.feedbackProductId = null;
+        this.changeDetector.markForCheck();
       }, 2200);
     }, 0);
   }
@@ -268,6 +398,7 @@ export class CartPage implements OnInit, OnDestroy {
   private showError(message: string): void {
     this.errorMessage = message;
     this.errorFeedbackActive = false;
+    this.changeDetector.markForCheck();
 
     if (this.errorFeedbackTimer) {
       clearTimeout(this.errorFeedbackTimer);
@@ -275,6 +406,7 @@ export class CartPage implements OnInit, OnDestroy {
 
     this.errorFeedbackTimer = setTimeout(() => {
       this.errorFeedbackActive = true;
+      this.changeDetector.markForCheck();
     }, 0);
   }
 

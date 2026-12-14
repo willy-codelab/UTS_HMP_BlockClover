@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { Product } from '../../models/product.model';
 import { ProductService } from '../../services/product.service';
@@ -13,7 +13,10 @@ export class TopProductsPage implements OnInit, OnDestroy {
   products: Product[] = [];
   private productSubscription?: Subscription;
 
-  constructor(private readonly productService: ProductService) {}
+  constructor(
+    private readonly productService: ProductService,
+    private readonly changeDetector: ChangeDetectorRef,
+  ) {}
 
   ngOnInit(): void {
     this.productSubscription = this.productService.products$.subscribe(
@@ -21,6 +24,7 @@ export class TopProductsPage implements OnInit, OnDestroy {
         this.products = [...products].sort(
           (first, second) => second.sold - first.sold,
         );
+        this.changeDetector.markForCheck();
       },
     );
   }

@@ -1,10 +1,12 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { Subscription } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import {
   Transaction,
   TransactionDayGroup,
 } from '../../models/transaction.model';
 import { TransactionService } from '../../services/transaction.service';
+import { formatJakartaDay } from '../../utils/transaction-date.util';
 
 @Component({
   selector: 'app-transactions',
@@ -15,6 +17,8 @@ import { TransactionService } from '../../services/transaction.service';
 export class TransactionsPage implements OnInit, OnDestroy {
   transactions: Transaction[] = [];
   dayGroups: TransactionDayGroup[] = [];
+  isLoading = false;
+  errorMessage = '';
   private transactionSubscription?: Subscription;
 
   private readonly rupiahFormatter = new Intl.NumberFormat('id-ID', {
@@ -27,15 +31,20 @@ export class TransactionsPage implements OnInit, OnDestroy {
   private readonly dateFormatter = new Intl.DateTimeFormat('id-ID', {
     dateStyle: 'medium',
     timeStyle: 'short',
+    timeZone: 'Asia/Jakarta',
   });
 
-  constructor(private readonly transactionService: TransactionService) {}
+  constructor(
+    private readonly transactionService: TransactionService,
+    private readonly changeDetector: ChangeDetectorRef,
+  ) {}
 
   ngOnInit(): void {
     this.transactionSubscription = this.transactionService.transactions$.subscribe(
       (transactions) => {
         this.transactions = transactions;
         this.dayGroups = this.transactionService.getDailyGroups();
+        this.changeDetector.markForCheck();
       },
     );
   }
@@ -44,9 +53,20 @@ export class TransactionsPage implements OnInit, OnDestroy {
     this.transactionSubscription?.unsubscribe();
   }
 
-  ionViewWillEnter(): void {
-    this.transactions = this.transactionService.getAll();
-    this.dayGroups = this.transactionService.getDailyGroups();
+  async ionViewWillEnter(): Promise<void> {
+    this.isLoading = true;
+    this.errorMessage = '';
+    try {
+      const serverTransactions = await firstValueFrom(this.transactionService.getAllFromServer());
+      this.transactionService.syncFromServer(serverTransactions);
+    } catch {
+      this.errorMessage = 'Riwayat server gagal dimuat. Menampilkan data terakhir.';
+    } finally {
+      this.transactions = this.transactionService.getAll();
+      this.dayGroups = this.transactionService.getDailyGroups();
+      this.isLoading = false;
+      this.changeDetector.markForCheck();
+    }
   }
 
   formatRupiah(amount: number): string {
@@ -58,9 +78,7 @@ export class TransactionsPage implements OnInit, OnDestroy {
   }
 
   formatDay(dateKey: string): string {
-    return new Intl.DateTimeFormat('id-ID', {
-      dateStyle: 'full',
-    }).format(new Date(`${dateKey}T12:00:00`));
+    return formatJakartaDay(dateKey);
   }
 
   getItemSummary(transaction: Transaction): string {
