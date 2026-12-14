@@ -39,6 +39,11 @@ tidak boleh menimpa hasil mutasi dengan data lama.
 | Sintaks PHP | 12 file lulus |
 | Integrasi Chrome + PHP 8.2.29/MySQL 8.0.30 | Lulus pada database uji terpisah |
 
+Verifikasi tambahan dari clone bersih, HTTPS lokal, retry saat API belum pulih,
+dua klien/dua cabang, histori setelah edit/hapus, dan restart PHP/MySQL sudah
+dilakukan. Rincian serta batas pengujiannya ada pada
+[verifikasi PWA dari PC](DESKTOP_VERIFICATION.md).
+
 Skenario browser memakai build produksi, API PHP nyata, IndexedDB nyata,
 dan profil browser terpisah:
 
@@ -70,4 +75,5 @@ tidak menggantikan pemeriksaan perangkat fisik berikut:
    dari URL HTTPS pada HP.
 
 Setelah bukti perangkat ini tersedia, lanjutkan penutupan acceptance criteria
-serta dokumentasi/demo W5. Build Android native belum diuji pada tahap ini.
+serta dokumentasi/demo W5. Pengguna memilih fokus pada PWA; build APK tidak
+termasuk pengujian tahap ini.

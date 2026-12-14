@@ -1,0 +1,128 @@
+{
+  "commit": "995961a",
+  "database": "desktop_suite_1797266003917",
+  "origin": "https://127.0.0.1:49498",
+  "results": [
+    {
+      "name": "HTTPS lokal: shell, API, manifest, ikon, service worker",
+      "status": "passed",
+      "seconds": 4.79,
+      "evidence": {
+        "secureContext": true,
+        "manifest": "SIMOBILE",
+        "icons": 3,
+        "workerControlled": true,
+        "prefetchedAssets": 122,
+        "controlledReloadBeforeOffline": true,
+        "certificate": "self-signed test certificate; public trust not tested"
+      }
+    },
+    {
+      "name": "Reconnect: API masih 503, cache bertahan, retry otomatis sampai pulih",
+      "status": "passed",
+      "seconds": 33.23,
+      "evidence": {
+        "failedAttempts": 2,
+        "retryGapSeconds": 15.01,
+        "originalStock": 14,
+        "recoveredStock": 9,
+        "manualReloadOrRetryClick": false
+      }
+    },
+    {
+      "name": "Upload/tambah lewat HTTPS dan foto tampil pada klien kedua",
+      "status": "passed",
+      "seconds": 1.75,
+      "evidence": {
+        "productId": 13,
+        "photoUrl": "/uploads/products/73d49b93283bc37ad430be56bceaae0d.png",
+        "photoStatus": 200,
+        "clients": 2
+      }
+    },
+    {
+      "name": "Dua klien checkout dua cabang dengan stok dan laporan bersama",
+      "status": "passed",
+      "seconds": 3.98,
+      "evidence": {
+        "branch1": {
+          "quantity": 2,
+          "total": 4000,
+          "profit": 2000
+        },
+        "branch2": {
+          "quantity": 3,
+          "total": 6000,
+          "profit": 3000
+        },
+        "remainingStock": 5,
+        "sold": 5,
+        "transactions": 2
+      }
+    },
+    {
+      "name": "Histori/laba tetap benar setelah harga diedit dan produk dihapus",
+      "status": "passed",
+      "seconds": 1.92,
+      "evidence": {
+        "deletedProduct": 13,
+        "oldNameRetained": true,
+        "originalCost": 1000,
+        "originalPrice": 2000,
+        "totalSales": 10000,
+        "totalProfit": 5000
+      }
+    },
+    {
+      "name": "Persistensi setelah restart proses PHP dan MySQL",
+      "status": "passed",
+      "seconds": 3.66,
+      "evidence": {
+        "processes": {
+          "before": {
+            "php": 27268,
+            "mysql": 30228,
+            "uptime": 54
+          },
+          "stopped": {
+            "php": true,
+            "mysql": true
+          },
+          "after": {
+            "php": 31664,
+            "mysql": 6000,
+            "uptime": 1
+          },
+          "freshChildObjects": true
+        },
+        "transactionsRetained": 2,
+        "catalogRetained": 12,
+        "photoRetained": true,
+        "schemaOrSeedReimported": false
+      }
+    },
+    {
+      "name": "README: npm start/proxy API/uploads dari clone bersih",
+      "status": "passed",
+      "seconds": 8.82,
+      "evidence": {
+        "sourceCommit": "995961a",
+        "developmentPage": true,
+        "apiProxy": true,
+        "uploadsProxy": true,
+        "testPorts": {
+          "php": 38082,
+          "frontend": 4301
+        }
+      }
+    },
+    {
+      "name": "Tidak ada uncaught exception JavaScript",
+      "status": "passed",
+      "seconds": 0,
+      "evidence": {
+        "uncaughtErrors": 0
+      }
+    }
+  ]
+}
