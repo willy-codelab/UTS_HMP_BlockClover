@@ -54,4 +54,20 @@ describe('ProductService', () => {
     expect(service.cacheError()).toContain('gagal disimpan');
     expect(service.loading()).toBe(false);
   });
+
+  it('removes a deleted product from the offline snapshot even when its follow-up GET fails', async () => {
+    const products = service.getAll();
+    const cache = { read: vi.fn().mockResolvedValue(undefined), replace: vi.fn().mockResolvedValue(undefined) };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: CATALOG_CACHE, useValue: cache }] });
+    service = TestBed.inject(ProductService);
+    const api = TestBed.inject(ApiService);
+    vi.spyOn(api, 'get').mockReturnValueOnce(of(products)).mockReturnValue(throwError(() => new Error('GET failed')));
+    vi.spyOn(api, 'post').mockReturnValue(of({ id: 1 }));
+    await service.initialize();
+    await service.deleteFromApi(1);
+    expect(service.getById(1)).toBeUndefined();
+    expect(cache.replace).toHaveBeenLastCalledWith(expect.objectContaining({ products: products.filter(product => product.id !== 1) }));
+    expect(service.error()).toContain('gagal dimuat');
+  });
 });

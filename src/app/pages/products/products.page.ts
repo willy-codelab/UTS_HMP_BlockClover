@@ -40,6 +40,7 @@ export class ProductsPage implements OnInit, OnDestroy {
         this.changeDetector.markForCheck();
       }),
     );
+
     this.subscriptions.add(
       this.cartService.itemCount$.subscribe((count) => {
         this.cartItemCount = count;
@@ -53,11 +54,7 @@ export class ProductsPage implements OnInit, OnDestroy {
   }
 
   ionViewWillEnter(): void {
-    this.loadProducts();
-  }
-
-  private loadProducts(): void {
-    this.products = [...this.productService.getAll()];
+    void this.productService.refresh();
   }
 
   get filteredProducts(): Product[] {
@@ -67,8 +64,8 @@ export class ProductsPage implements OnInit, OnDestroy {
       return this.products;
     }
 
-    return this.products.filter(product =>
-      `${product.name} ${product.category}`.toLowerCase().includes(query)
+    return this.products.filter((product) =>
+      `${product.name} ${product.category}`.toLowerCase().includes(query),
     );
   }
 
@@ -92,12 +89,14 @@ export class ProductsPage implements OnInit, OnDestroy {
 
     try {
       this.cartService.add(product.id);
+
       const toast = await this.toastController.create({
         message: `${product.name} ditambahkan ke keranjang.`,
         color: 'success',
         duration: 1600,
         position: 'top',
       });
+
       await toast.present();
     } catch (error) {
       const toast = await this.toastController.create({
@@ -107,6 +106,7 @@ export class ProductsPage implements OnInit, OnDestroy {
         duration: 1800,
         position: 'top',
       });
+
       await toast.present();
     }
   }

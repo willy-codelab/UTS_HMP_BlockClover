@@ -33,7 +33,8 @@ function saveProduct(bool $updating): never
     }
     $image = $_POST['imageUrl'] ?? '';
     if (!is_string($image) || strlen($image) > 2048 ||
-        ($image !== '' && !preg_match('~^(https?://|assets/)~i', $image))) {
+        ($image !== '' && !preg_match('~^(https?://|assets/)~i', $image) &&
+         !preg_match('~^/uploads/products/[a-f0-9]{32}\.(jpg|png|webp)$~D', $image))) {
         sendJson(['message' => 'URL gambar tidak valid.'], 400);
     }
     $fields['imageUrl'] = $image === '' ? null : $image;

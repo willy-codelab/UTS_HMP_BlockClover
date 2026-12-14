@@ -1,6 +1,6 @@
-import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
-import { ToastController } from '@ionic/angular/lazy';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { AlertController, ToastController } from '@ionic/angular/lazy';
 import { combineLatest, Subscription } from 'rxjs';
 import { Product } from '../../models/product.model';
 import { CartService } from '../../services/cart.service';
@@ -17,6 +17,8 @@ export class ProductDetailPage implements OnInit, OnDestroy {
   product?: Product;
   imageUnavailable = false;
   cartItemCount = 0;
+  readonly deleting = signal(false);
+  readonly deleteError = signal('');
 
   private readonly subscriptions = new Subscription();
 
@@ -68,6 +70,8 @@ export class ProductDetailPage implements OnInit, OnDestroy {
     private readonly cartService: CartService,
     private readonly toastController: ToastController,
     private readonly changeDetector: ChangeDetectorRef,
+    private readonly router: Router,
+    private readonly alertController: AlertController,
   ) {}
 
   ngOnInit(): void {
@@ -100,5 +104,31 @@ export class ProductDetailPage implements OnInit, OnDestroy {
 
   onImageError(): void {
     this.imageUnavailable = true;
+  }
+
+  async confirmDelete(): Promise<void> {
+    if (!this.product || this.deleting()) return;
+    const product = this.product;
+    this.deleting.set(true);
+    this.deleteError.set('');
+    try {
+      const alert = await this.alertController.create({
+        header: 'Hapus produk?',
+        message: `“${product.name}” akan dihapus dari katalog.`,
+        buttons: [
+          { text: 'Batal', role: 'cancel' },
+          { text: 'Hapus', role: 'confirm' },
+        ],
+      });
+      await alert.present();
+      const { role } = await alert.onDidDismiss();
+      if (role !== 'confirm') return;
+      await this.productService.deleteFromApi(product.id);
+      await this.router.navigateByUrl('/tabs/products');
+    } catch {
+      this.deleteError.set('Produk gagal dihapus. Periksa koneksi backend lalu coba lagi.');
+    } finally {
+      this.deleting.set(false);
+    }
   }
 }

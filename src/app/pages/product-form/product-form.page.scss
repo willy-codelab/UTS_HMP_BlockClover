@@ -10,3 +10,10 @@ ion-note {
 .submit-button {
   margin-top: 1.25rem;
 }
+
+.photo-preview img {
+  display: block;
+  width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+}

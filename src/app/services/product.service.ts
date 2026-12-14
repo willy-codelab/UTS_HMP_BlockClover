@@ -139,7 +139,7 @@ export class ProductService implements OnDestroy {
     ];
     private readonly productsSubject = new BehaviorSubject<Product[]>([]);
     readonly products$ = this.productsSubject.asObservable();
-    
+
     constructor() {
         this.loadSavedProducts();
         this.publishProducts();
@@ -186,14 +186,7 @@ export class ProductService implements OnDestroy {
             this.products = products.map(product => ({ ...product }));
             this.publishProducts();
             this.readySubject.next(true);
-            const savedAt = new Date().toISOString();
-            try {
-                await this.cache?.replace({ version: 1, savedAt, products: this.getAll() });
-                this.savedAt.set(savedAt);
-                this.cacheError.set('');
-            } catch {
-                this.cacheError.set('Katalog berhasil dimuat, tetapi cache offline gagal disimpan.');
-            }
+            await this.cacheCurrentCatalog();
         } catch {
             this.error.set('Katalog server gagal dimuat. Data terakhir tetap tersedia.');
             if (!this.destroyed) this.retryTimer = setTimeout(() => { void this.refresh(); }, 15000);
@@ -207,6 +200,29 @@ export class ProductService implements OnDestroy {
         clearTimeout(this.retryTimer);
         window.removeEventListener('online', this.onOnline);
         window.removeEventListener('offline', this.onOffline);
+    }
+
+    private async cacheCurrentCatalog(): Promise<void> {
+        if (!this.readySubject.value) return;
+        const savedAt = new Date().toISOString();
+        try {
+            await this.cache?.replace({ version: 1, savedAt, products: this.getAll() });
+            this.savedAt.set(savedAt);
+            this.cacheError.set('');
+        } catch {
+            this.cacheError.set('Katalog berhasil dimuat, tetapi cache offline gagal disimpan.');
+        }
+    }
+
+    async deleteFromApi(id: number): Promise<void> {
+        if (!navigator.onLine) throw new Error('Hubungkan perangkat ke internet untuk menghapus produk.');
+        const fields = new URLSearchParams();
+        fields.set('id', String(id));
+        await firstValueFrom(this.api.post<{ id: number }>('delete_product.php', fields).pipe(timeout(15000)));
+        this.products = this.products.filter(product => product.id !== id);
+        this.publishProducts();
+        await this.cacheCurrentCatalog();
+        await this.refresh();
     }
 
     //get all produk
@@ -258,8 +274,10 @@ export class ProductService implements OnDestroy {
         Object.entries(payload).forEach(([key, value]) => fields.set(key, String(value ?? '')));
         if (id !== undefined) fields.set('id', String(id));
         const product = await firstValueFrom(this.api.post<Product>(endpoint, fields).pipe(timeout(15000)));
+        if (!isProduct(product)) throw new Error('Respons produk server tidak valid.');
         this.products = [...this.products.filter(item => item.id !== product.id), product].sort((a, b) => a.id - b.id);
         this.publishProducts();
+        await this.cacheCurrentCatalog();
         await this.refresh();
         return { ...product };
     }
@@ -279,7 +297,7 @@ export class ProductService implements OnDestroy {
 
         return true;
     }
-    
+
     private loadSavedProducts(): void {
     let savedValue: string | null;
 
@@ -361,5 +379,3 @@ private publishProducts(): void {
     this.productsSubject.next(this.getAll());
 }
 }
-
-
