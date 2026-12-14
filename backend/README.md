@@ -10,8 +10,8 @@ kembali. Saat API belum pulih, refresh dicoba kembali setiap 15 detik.
 
 ## Impor SQL lewat phpMyAdmin Laragon
 
-Gunakan MySQL 8.0.16+ atau MariaDB 10.4+ serta PHP 8.1+ dengan ekstensi
-`pdo_mysql`. Proyek ini telah diuji dengan MariaDB 10.4.32 pada XAMPP.
+Gunakan MySQL 8.0.16+ serta PHP 8.1+ dengan ekstensi `pdo_mysql`.
+Integrasi lokal diuji dengan MySQL 8.0.30 dan PHP 8.2.29 dari Laragon.
 Langkah impor memakai phpMyAdmin bawaan instalasi Anda.
 
 1. Buka Laragon, klik **Start All**, lalu buka **phpMyAdmin** dari menu MySQL.
@@ -57,7 +57,9 @@ Invoke-RestMethod http://localhost:4200/api/branches.php
 
 Kedua perintah mengembalikan dua cabang dengan nama, alamat, jam, dan koordinat.
 Gunakan `backend/public` sebagai document root backend. Untuk build produksi,
-layani file `www` dan route `/api` melalui origin yang sama. `apiBaseUrl` di
+layani file `www`, route `/api`, dan foto `/uploads` melalui origin yang sama.
+Route `/uploads` dilayani dari `backend/public/uploads`; foto baru tidak berada
+di dalam output build `www`. `apiBaseUrl` di
 `src/environments` dapat disesuaikan jika lokasi endpoint berbeda. Hosting
 lintas origin membutuhkan konfigurasi CORS untuk origin frontend yang dipakai.
 

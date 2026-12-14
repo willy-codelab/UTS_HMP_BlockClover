@@ -1,22 +1,20 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
 import { afterEach, vi } from 'vitest';
 
 import { ApiTransaction } from '../models/api.model';
 import { CartItem } from '../models/cart-item.model';
 import { ApiService } from './api.service';
-import { ProductService } from './product.service';
 import { TransactionService } from './transaction.service';
+import { createCatalogFixture } from '../../testing/catalog.fixture';
 
 describe('TransactionService', () => {
-  let productService: ProductService;
   let service: TransactionService;
 
   beforeEach(() => {
     localStorage.clear();
     TestBed.configureTestingModule({});
 
-    productService = TestBed.inject(ProductService);
     service = TestBed.inject(TransactionService);
   });
 
@@ -40,14 +38,14 @@ describe('TransactionService', () => {
 
   it('uses the server checkout contract with typed items and a stable request ID', () => {
     const apiService = TestBed.inject(ApiService);
-    const product = productService.getById(1)!;
+    const product = createCatalogFixture()[0];
     const transaction: ApiTransaction = {
       id: '1d4c3212-91b4-4c69-8cd9-84e26dc073bf',
       branchId: 1,
       createdAt: new Date().toISOString(),
-      lines: [],
-      total: 0,
-      profit: 0,
+      lines: [{ productId: 1, productName: product.name, purchasePrice: 68000, price: 75000, quantity: 2, subtotal: 150000, profit: 14000 }],
+      total: 150000,
+      profit: 14000,
     };
     const post = vi.spyOn(apiService, 'post').mockReturnValue(of(transaction));
     const items: CartItem[] = [
@@ -106,15 +104,6 @@ describe('TransactionService', () => {
       profit: 7000,
     };
     service.syncFromServer([transaction, previousDayTransaction]);
-    vi.spyOn(productService, 'getById').mockReturnValue({
-      id: 1,
-      name: 'Produk diedit setelah transaksi',
-      category: 'Sembako',
-      purchasePrice: 74000,
-      sellingPrice: 80000,
-      stock: 10,
-      sold: 18,
-    });
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-09T17:00:00.000Z'));
 
@@ -130,5 +119,43 @@ describe('TransactionService', () => {
       'Nama pada saat transaksi',
     );
     expect(dayGroup.transactions[0].lines[0].profit).toBe(7000);
+  });
+
+  it('ignores valid UTS transactions while retaining an exact server snapshot across reloads', () => {
+    const transaction: ApiTransaction = {
+      id: 'server-transaction', branchId: 2, createdAt: '2026-12-14T05:00:00.000Z',
+      lines: [{ productId: 1, productName: 'Nama lama', purchasePrice: 68000, price: 75000, quantity: 1, subtotal: 75000, profit: 7000 }],
+      total: 75000, profit: 7000,
+    };
+    localStorage.setItem('simobile-transactions', JSON.stringify([{ ...transaction, id: 'uts-only' }]));
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    service = TestBed.inject(TransactionService);
+    expect(service.getAll()).toEqual([]);
+    service.recordServerTransaction(transaction);
+    const copy = service.getAll();
+    copy[0].lines[0].purchasePrice = 99999;
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    expect(TestBed.inject(TransactionService).getAll()).toEqual([transaction]);
+    expect(localStorage.getItem('simobile-transactions')).toContain('uts-only');
+  });
+
+  it('ignores invalid server cache data and storage access failures', () => {
+    localStorage.setItem('simobile-server-transactions.v1', JSON.stringify({ version: 1, transactions: [{ id: 'invalid' }] }));
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    expect(TestBed.inject(TransactionService).getAll()).toEqual([]);
+    TestBed.resetTestingModule();
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('Storage denied'); });
+    TestBed.configureTestingModule({});
+    expect(() => TestBed.inject(TransactionService)).not.toThrow();
+    vi.restoreAllMocks();
+  });
+
+  it('rejects malformed API transactions before rendering or replacing cached history', async () => {
+    vi.spyOn(TestBed.inject(ApiService), 'get').mockReturnValue(of([{ id: 'invalid' }]));
+    await expect(firstValueFrom(service.getAllFromServer())).rejects.toThrow('tidak valid');
+    expect(service.getAll()).toEqual([]);
   });
 });

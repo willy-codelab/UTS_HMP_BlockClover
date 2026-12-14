@@ -3,6 +3,7 @@ import { RouterModule } from '@angular/router';
 
 import { DashboardPageModule } from './dashboard.module';
 import { DashboardPage } from './dashboard.page';
+import { initializeCatalog } from '../../../testing/initialize-catalog';
 
 describe('DashboardPage', () => {
   let component: DashboardPage;
@@ -14,6 +15,7 @@ describe('DashboardPage', () => {
     await TestBed.configureTestingModule({
       imports: [DashboardPageModule, RouterModule.forRoot([])],
     }).compileComponents();
+    await initializeCatalog();
 
     fixture = TestBed.createComponent(DashboardPage);
     component = fixture.componentInstance;

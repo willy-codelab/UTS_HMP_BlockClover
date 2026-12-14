@@ -2,7 +2,8 @@
 
 SIMOBILE adalah aplikasi Point of Sale sederhana berbasis Ionic Angular. Aplikasi ini digunakan untuk mengelola produk, keranjang belanja, dan transaksi.
 
-Proyek ini dibuat untuk memenuhi tugas UTS mata kuliah Hybrid Mobile Programming.
+Proyek UTS ini dilanjutkan untuk UAS Hybrid Mobile Programming dengan API PHP/MySQL,
+katalog offline, PWA, kamera produk, dan peta cabang.
 
 ## Teknologi
 
@@ -24,7 +25,7 @@ Proyek ini dibuat untuk memenuhi tugas UTS mata kuliah Hybrid Mobile Programming
 
 ### Produk
 
-- Menampilkan daftar produk dummy.
+- Memuat daftar produk dari API PHP/MySQL.
 - Mencari produk berdasarkan nama atau kategori.
 - Menampilkan detail produk.
 - Menambahkan produk baru.
@@ -35,7 +36,8 @@ Proyek ini dibuat untuk memenuhi tugas UTS mata kuliah Hybrid Mobile Programming
 - Menambahkan produk ke keranjang dari kartu atau halaman detail.
 - Menampilkan label **Habis** ketika stok produk kosong.
 - Menonaktifkan pembelian ketika stok habis.
-- Menyimpan perubahan produk secara lokal.
+- Menyimpan tambah/edit/hapus produk melalui API dan memperbarui cache katalog.
+- Memilih atau mengambil foto melalui Capacitor Camera, menampilkan preview, dan mengunggah foto sebelum menyimpan produk.
 
 ### Keranjang
 
@@ -58,7 +60,7 @@ Proyek ini dibuat untuk memenuhi tugas UTS mata kuliah Hybrid Mobile Programming
 - Menampilkan riwayat transaksi yang dikelompokkan per hari.
 - Menampilkan detail transaksi.
 - Menampilkan waktu, daftar produk, quantity, subtotal, dan total transaksi.
-- Menyimpan transaksi secara lokal.
+- Menyimpan transaksi dan perubahan stok di server; browser menyimpan salinan respons terakhir.
 - Memperbarui riwayat secara otomatis setelah checkout.
 
 ### Laporan Admin
@@ -182,7 +184,7 @@ npm install -g @ionic/cli
 Clone repository:
 
 ```bash
-git clone https://github.com/willy992/UTS_HMP_BlockClover.git
+git clone https://github.com/willy-codelab/UTS_HMP_BlockClover.git
 ```
 
 Masuk ke folder proyek:
@@ -199,11 +201,11 @@ npm install
 
 ## Menjalankan Aplikasi
 
-Jalankan development server:
+Jalankan backend sesuai [panduan PHP/MySQL](backend/README.md), lalu buka terminal
+lain untuk development server dengan proxy API:
 
 ```bash
-npm run build
-ionic serve
+npm start
 ```
 
 Tekan `Ctrl + C` untuk menghentikan development server.
@@ -275,5 +277,15 @@ Data berikut disimpan secara lokal pada browser atau perangkat:
 - Isi dan quantity keranjang.
 - Salinan terakhir riwayat transaksi dari server.
 - Preferensi dark mode.
+
+Katalog UTS pada `simobile.products.v1` dan riwayat UTS pada
+`simobile-transactions` tidak lagi dibaca sebagai data aplikasi. Nilai lama tetap
+tersimpan untuk backup atau impor terpisah. Cache riwayat server menggunakan
+`simobile-server-transactions.v1` dengan versi format yang diperiksa saat dibaca.
+Snapshot harga, subtotal, dan laba berasal dari respons server; perubahan harga
+produk saat ini tidak mengubah riwayat tersebut.
+
+Data contoh untuk unit test berada di `src/testing`; data demo aplikasi berasal
+dari seed SQL backend. Tidak ada fallback katalog dummy di aplikasi.
 
 Data local storage dapat dihapus melalui developer tools browser jika aplikasi perlu dikembalikan ke kondisi awal.

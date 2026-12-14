@@ -8,6 +8,7 @@ import { ProductService } from '../../services/product.service';
 
 import { ProductFormPageModule } from './product-form.module';
 import { ProductFormPage } from './product-form.page';
+import { createCatalogFixture } from '../../../testing/catalog.fixture';
 
 vi.mock('@capacitor/camera', () => ({
   Camera: { getPhoto: vi.fn() },
@@ -55,7 +56,7 @@ describe('ProductFormPage', () => {
     const service = TestBed.inject(ProductService);
     const add = vi.spyOn(service, 'add')
       .mockRejectedValueOnce(new Error('Simpan gagal'))
-      .mockResolvedValue({ ...service.getAll()[0], imageUrl });
+      .mockResolvedValue({ ...createCatalogFixture()[0], imageUrl });
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
 
     await component.submit();

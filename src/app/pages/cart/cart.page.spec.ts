@@ -13,6 +13,7 @@ import { CartPage } from './cart.page';
 import { ApiService } from '../../services/api.service';
 import { ProductService } from '../../services/product.service';
 import { CartPageModule } from './cart.module';
+import { initializeCatalog } from '../../../testing/initialize-catalog';
 
 describe('CartPage', () => {
   let cartService: CartService;
@@ -29,9 +30,10 @@ describe('CartPage', () => {
     }),
   } as unknown as ToastController;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear();
     TestBed.configureTestingModule({});
+    await initializeCatalog();
 
     cartService = TestBed.inject(CartService);
     transactionService = TestBed.inject(TransactionService);
@@ -298,6 +300,7 @@ describe('CartPage', () => {
       imports: [CartPageModule, RouterModule.forRoot([])],
       providers: [{ provide: ToastController, useValue: toastControllerMock }],
     }).compileComponents();
+    await initializeCatalog();
     const cart = TestBed.inject(CartService);
     cart.reconcileCatalog();
     cart.add(1);

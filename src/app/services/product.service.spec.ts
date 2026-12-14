@@ -2,8 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { ProductService } from './product.service';
 import { ApiService } from './api.service';
 import { CATALOG_CACHE } from './catalog-cache.token';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
+import { createCatalogFixture } from '../../testing/catalog.fixture';
+import { Product } from '../models/product.model';
 
 describe('ProductService', () => {
   let service: ProductService;
@@ -17,8 +19,16 @@ describe('ProductService', () => {
     expect(service).toBeTruthy();
   });
 
+  it('never presents UTS local products or dummy data when the server is unavailable', async () => {
+    localStorage.setItem('simobile.products.v1', JSON.stringify({ version: 1, products: createCatalogFixture() }));
+    vi.spyOn(TestBed.inject(ApiService), 'get').mockReturnValue(throwError(() => new Error('Unavailable')));
+    await service.initialize();
+    expect(service.getAll()).toEqual([]);
+    expect(localStorage.getItem('simobile.products.v1')).toContain('Beras');
+  });
+
   it('keeps a cached empty catalog when the API fails and refreshes on reconnect', async () => {
-    const products = service.getAll();
+    const products = createCatalogFixture();
     const cache = {
       read: vi.fn().mockResolvedValue({ version: 1, savedAt: '2026-12-01T00:00:00.000Z', products: [] }),
       replace: vi.fn().mockResolvedValue(undefined),
@@ -41,7 +51,7 @@ describe('ProductService', () => {
   });
 
   it('publishes server data even when saving its offline cache fails', async () => {
-    const products = service.getAll();
+    const products = createCatalogFixture();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [{
       provide: CATALOG_CACHE,
@@ -56,7 +66,7 @@ describe('ProductService', () => {
   });
 
   it('removes a deleted product from the offline snapshot even when its follow-up GET fails', async () => {
-    const products = service.getAll();
+    const products = createCatalogFixture();
     const cache = { read: vi.fn().mockResolvedValue(undefined), replace: vi.fn().mockResolvedValue(undefined) };
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [{ provide: CATALOG_CACHE, useValue: cache }] });
@@ -69,5 +79,28 @@ describe('ProductService', () => {
     expect(service.getById(1)).toBeUndefined();
     expect(cache.replace).toHaveBeenLastCalledWith(expect.objectContaining({ products: products.filter(product => product.id !== 1) }));
     expect(service.error()).toContain('gagal dimuat');
+  });
+
+  it('does not resurrect a deleted product when an older refresh finishes after deletion', async () => {
+    const products = createCatalogFixture();
+    const cache = { read: vi.fn().mockResolvedValue(undefined), replace: vi.fn().mockResolvedValue(undefined) };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: CATALOG_CACHE, useValue: cache }] });
+    service = TestBed.inject(ProductService);
+    const oldResponse = new Subject<Product[]>();
+    const api = TestBed.inject(ApiService);
+    vi.spyOn(api, 'get').mockReturnValueOnce(of(products)).mockReturnValueOnce(oldResponse)
+      .mockReturnValue(throwError(() => new Error('Follow-up failed')));
+    vi.spyOn(api, 'post').mockReturnValue(of({ id: 1 }));
+    await service.initialize();
+    const refresh = service.refresh();
+    const deletion = service.deleteFromApi(1);
+    await Promise.resolve();
+    expect(service.getById(1)).toBeUndefined();
+    oldResponse.next(products);
+    oldResponse.complete();
+    await Promise.all([refresh, deletion]);
+    expect(service.getById(1)).toBeUndefined();
+    expect(cache.replace).toHaveBeenLastCalledWith(expect.objectContaining({ products: products.filter(product => product.id !== 1) }));
   });
 });

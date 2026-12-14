@@ -1,39 +1,43 @@
 import { inject, Service } from '@angular/core';
-import { BehaviorSubject, Observable } from 'rxjs';
-import { ApiTransaction, CheckoutPayload } from '../models/api.model';
+import { BehaviorSubject, map, Observable, timeout } from 'rxjs';
+import { ApiTransaction, CheckoutPayload, isApiTransaction } from '../models/api.model';
 import { CartItem } from '../models/cart-item.model';
 import {
-  Transaction,
   TransactionDayGroup,
   TransactionLine,
 } from '../models/transaction.model';
-import { ProductService } from './product.service';
 import { ApiService } from './api.service';
 import { getJakartaDateKey } from '../utils/transaction-date.util';
 
 @Service()
 export class TransactionService {
-  private readonly storageKey = 'simobile-transactions';
-  private readonly productService = inject(ProductService);
+  private readonly storageKey = 'simobile-server-transactions.v1';
   private readonly apiService = inject(ApiService);
-  private transactions: Transaction[] = this.loadTransactions();
-  private readonly transactionsSubject = new BehaviorSubject<Transaction[]>(
+  private transactions: ApiTransaction[] = this.loadTransactions();
+  private readonly transactionsSubject = new BehaviorSubject<ApiTransaction[]>(
     this.getAll(),
   );
   readonly transactions$ = this.transactionsSubject.asObservable();
 
   getAllFromServer(): Observable<ApiTransaction[]> {
-    return this.apiService.get<ApiTransaction[]>('transactions.php');
+    return this.apiService.get<unknown>('transactions.php').pipe(timeout(15000), map(value => {
+      if (!Array.isArray(value) || !value.every(isApiTransaction)) {
+        throw new Error('Respons riwayat server tidak valid.');
+      }
+      return value.map(transaction => this.cloneTransaction(transaction));
+    }));
   }
 
   getByIdFromServer(id: string): Observable<ApiTransaction> {
-    return this.apiService.get<ApiTransaction>('transaction_detail.php', { id });
+    return this.apiService.get<unknown>('transaction_detail.php', { id }).pipe(
+      timeout(15000), map(value => this.readServerTransaction(value)),
+    );
   }
 
   checkoutServer(
     items: CartItem[],
-    branchId = 1,
-    requestId: string = crypto.randomUUID(),
+    branchId: number,
+    requestId: string,
   ): Observable<ApiTransaction> {
     const payload: CheckoutPayload = {
       branchId,
@@ -44,16 +48,18 @@ export class TransactionService {
     fields.set('branchId', String(payload.branchId));
     fields.set('requestId', payload.requestId);
     fields.set('items', JSON.stringify(payload.items));
-    return this.apiService.post<ApiTransaction>('checkout.php', fields);
+    return this.apiService.post<unknown>('checkout.php', fields).pipe(
+      timeout(15000), map(value => this.readServerTransaction(value)),
+    );
   }
 
-  syncFromServer(transactions: Transaction[]): void {
+  syncFromServer(transactions: ApiTransaction[]): void {
     this.transactions = transactions.map((transaction) => this.cloneTransaction(transaction));
     this.persistTransactions(this.transactions);
     this.publishTransactions();
   }
 
-  recordServerTransaction(transaction: Transaction): void {
+  recordServerTransaction(transaction: ApiTransaction): void {
     const updatedTransactions = [
       this.cloneTransaction(transaction),
       ...this.transactions.filter((item) => item.id !== transaction.id),
@@ -65,13 +71,13 @@ export class TransactionService {
     this.publishTransactions();
   }
 
-  getAll(): Transaction[] {
+  getAll(): ApiTransaction[] {
     return this.transactions.map((transaction) =>
       this.cloneTransaction(transaction)
     );
   }
 
-  getById(id: string): Transaction | undefined {
+  getById(id: string): ApiTransaction | undefined {
     const transaction = this.transactions.find(
       (transaction) => transaction.id === id
     );
@@ -98,7 +104,7 @@ export class TransactionService {
   }
 
   getDailyGroups(): TransactionDayGroup[] {
-    const groups = new Map<string, Transaction[]>();
+    const groups = new Map<string, ApiTransaction[]>();
 
     for (const transaction of this.getAll()) {
       const dateKey = this.toJakartaDateKey(transaction.createdAt);
@@ -148,53 +154,26 @@ export class TransactionService {
     )[0];
   }
 
-  private loadTransactions(): Transaction[] {
-    const savedTransactions = this.getStorage()?.getItem(this.storageKey);
-
-    if (!savedTransactions) {
-      return [];
-    }
-
+  private loadTransactions(): ApiTransaction[] {
     try {
-      const parsedTransactions: unknown = JSON.parse(savedTransactions);
-
-      if (
-        !Array.isArray(parsedTransactions) ||
-        !parsedTransactions.every((transaction) =>
-          this.isStoredTransaction(transaction),
-        )
-      ) {
-        return [];
-      }
-
-      return parsedTransactions.map((transaction) =>
-        this.normalizeTransaction(transaction),
-      );
+      const raw = localStorage.getItem(this.storageKey);
+      if (!raw) return [];
+      const snapshot: unknown = JSON.parse(raw);
+      if (typeof snapshot !== 'object' || snapshot === null) return [];
+      const value = snapshot as { version?: unknown; transactions?: unknown };
+      if (value.version !== 1 || !Array.isArray(value.transactions) ||
+          !value.transactions.every(isApiTransaction)) return [];
+      return value.transactions.map(transaction => this.cloneTransaction(transaction));
     } catch {
       return [];
     }
   }
 
-  private persistTransactions(transactions: Transaction[]): boolean {
-    const storage = this.getStorage();
-
-    if (!storage) {
-      return true;
-    }
-
+  private persistTransactions(transactions: ApiTransaction[]): void {
     try {
-      storage.setItem(this.storageKey, JSON.stringify(transactions));
-      return true;
+      localStorage.setItem(this.storageKey, JSON.stringify({ version: 1, transactions }));
     } catch {
-      return false;
-    }
-  }
-
-  private getStorage(): Storage | undefined {
-    try {
-      return typeof localStorage === 'undefined' ? undefined : localStorage;
-    } catch {
-      return undefined;
+      // A confirmed server transaction remains available in memory if browser storage fails.
     }
   }
 
@@ -206,97 +185,12 @@ export class TransactionService {
     return getJakartaDateKey(dateValue);
   }
 
-  private isStoredTransaction(value: unknown): boolean {
-    if (typeof value !== 'object' || value === null) {
-      return false;
-    }
-
-    const transaction = value as Record<string, unknown>;
-
-    return (
-      typeof transaction['id'] === 'string' &&
-      transaction['id'].length > 0 &&
-      typeof transaction['createdAt'] === 'string' &&
-      Number.isFinite(Date.parse(transaction['createdAt'])) &&
-      Array.isArray(transaction['lines']) &&
-      transaction['lines'].length > 0 &&
-      transaction['lines'].every((line) =>
-        this.isStoredTransactionLine(line),
-      ) &&
-      typeof transaction['total'] === 'number' &&
-      Number.isFinite(transaction['total']) &&
-      transaction['total'] >= 0
-    );
+  private readServerTransaction(value: unknown): ApiTransaction {
+    if (!isApiTransaction(value)) throw new Error('Respons transaksi server tidak valid.');
+    return this.cloneTransaction(value);
   }
 
-  private isStoredTransactionLine(value: unknown): boolean {
-    if (typeof value !== 'object' || value === null) {
-      return false;
-    }
-
-    const line = value as Record<string, unknown>;
-
-    return (
-      Number.isSafeInteger(line['productId']) &&
-      typeof line['productName'] === 'string' &&
-      line['productName'].length > 0 &&
-      typeof line['price'] === 'number' &&
-      Number.isFinite(line['price']) &&
-      line['price'] > 0 &&
-      Number.isSafeInteger(line['quantity']) &&
-      (line['quantity'] as number) > 0 &&
-      typeof line['subtotal'] === 'number' &&
-      Number.isFinite(line['subtotal']) &&
-      line['subtotal'] > 0 &&
-      (line['purchasePrice'] === undefined ||
-        (typeof line['purchasePrice'] === 'number' &&
-          Number.isFinite(line['purchasePrice']) &&
-          line['purchasePrice'] >= 0)) &&
-      (line['profit'] === undefined ||
-        (typeof line['profit'] === 'number' &&
-          Number.isFinite(line['profit'])))
-    );
-  }
-
-  private normalizeTransaction(value: unknown): Transaction {
-    const storedTransaction = value as Record<string, unknown>;
-    const storedLines = storedTransaction['lines'] as Array<
-      Record<string, unknown>
-    >;
-    const lines = storedLines.map((storedLine): TransactionLine => {
-      const productId = storedLine['productId'] as number;
-      const price = storedLine['price'] as number;
-      const quantity = storedLine['quantity'] as number;
-      const currentProduct = this.productService.getById(productId);
-      const purchasePrice =
-        typeof storedLine['purchasePrice'] === 'number'
-          ? storedLine['purchasePrice']
-          : currentProduct?.purchasePrice ?? price;
-
-      return {
-        productId,
-        productName: storedLine['productName'] as string,
-        purchasePrice,
-        price,
-        quantity,
-        subtotal: price * quantity,
-        profit: (price - purchasePrice) * quantity,
-      };
-    });
-
-    return {
-      id: storedTransaction['id'] as string,
-      createdAt: storedTransaction['createdAt'] as string,
-      branchId: typeof storedTransaction['branchId'] === 'number'
-        ? storedTransaction['branchId']
-        : undefined,
-      lines,
-      total: lines.reduce((total, line) => total + line.subtotal, 0),
-      profit: lines.reduce((total, line) => total + line.profit, 0),
-    };
-  }
-
-  private cloneTransaction(transaction: Transaction): Transaction {
+  private cloneTransaction(transaction: ApiTransaction): ApiTransaction {
     return {
       ...transaction,
       lines: transaction.lines.map((line) => ({ ...line })),

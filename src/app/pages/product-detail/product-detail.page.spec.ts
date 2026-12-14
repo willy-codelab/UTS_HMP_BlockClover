@@ -8,6 +8,7 @@ import { of } from 'rxjs';
 
 import { ProductDetailPageModule } from './product-detail.module';
 import { ProductDetailPage } from './product-detail.page';
+import { initializeCatalog } from '../../../testing/initialize-catalog';
 
 describe('ProductDetailPage', () => {
   let component: ProductDetailPage;
@@ -35,6 +36,7 @@ describe('ProductDetailPage', () => {
         },
       ],
     }).compileComponents();
+    await initializeCatalog();
 
     fixture = TestBed.createComponent(ProductDetailPage);
     component = fixture.componentInstance;

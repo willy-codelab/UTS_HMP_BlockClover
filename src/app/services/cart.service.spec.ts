@@ -5,22 +5,25 @@ import { ApiService } from './api.service';
 import { Product } from '../models/product.model';
 import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
+import { initializeCatalog } from '../../testing/initialize-catalog';
+import { createCatalogFixture } from '../../testing/catalog.fixture';
 
 describe('CartService', () => {
   let productService: ProductService;
   let service: CartService;
 
-  function createService(): CartService {
+  async function createService(ready = true): Promise<CartService> {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({});
     productService = TestBed.inject(ProductService);
+    if (ready) await initializeCatalog();
 
     return TestBed.inject(CartService);
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear();
-    service = createService();
+    service = await createService();
     service.reconcileCatalog();
   });
 
@@ -79,7 +82,7 @@ describe('CartService', () => {
     subscription.unsubscribe();
   });
 
-  it('migrates a version 1 draft and waits for catalog reconciliation', () => {
+  it('migrates a version 1 draft and waits for catalog reconciliation', async () => {
     localStorage.setItem(
       'simobile-cart.v1',
       JSON.stringify({
@@ -88,7 +91,7 @@ describe('CartService', () => {
       }),
     );
 
-    service = createService();
+    service = await createService(false);
 
     expect(service.getItems()).toEqual([]);
     expect(service.getDraftStatus().phase).toBe('unavailable');
@@ -98,13 +101,13 @@ describe('CartService', () => {
       items: [{ productId: 1, quantity: 2 }],
     });
 
-    service.reconcileCatalog();
+    await initializeCatalog();
 
     expect(service.getItems()).toHaveLength(1);
     expect(service.getItems()[0].quantity).toBe(2);
   });
 
-  it('keeps an out-of-stock draft after catalog reconciliation', () => {
+  it('keeps an out-of-stock draft after catalog reconciliation', async () => {
     localStorage.setItem(
       'simobile-cart.v1',
       JSON.stringify({
@@ -113,7 +116,7 @@ describe('CartService', () => {
       }),
     );
 
-    service = createService();
+    service = await createService();
     service.reconcileCatalog();
 
     expect(service.getDraftStatus().issues).toEqual([
@@ -126,17 +129,17 @@ describe('CartService', () => {
     expect(service.remove(6)).toBe(true);
   });
 
-  it('restores an unresolved checkout with the original request and branch after reload', () => {
+  it('restores an unresolved checkout with the original request and branch after reload', async () => {
     service.add(1);
     const original = service.prepareCheckout(service.getItems(), 2);
 
-    service = createService();
+    service = await createService();
     const restored = service.getPendingCheckout()!;
     expect(restored).toEqual(original);
     expect(service.prepareCheckout([], 1)).toEqual(original);
     service.reconcileCatalog();
     service.completeCheckout();
-    service = createService();
+    service = await createService();
     expect(service.getPendingCheckout()).toBeUndefined();
     expect(service.getItemCount()).toBe(0);
   });
@@ -166,8 +169,9 @@ describe('CartService', () => {
   });
 
   it('waits for a valid catalog and reconciles the draft when server stock changes', async () => {
-    service.setQuantity(1, 2);
-    const product = productService.getById(1)!;
+    localStorage.setItem('simobile-cart.v1', JSON.stringify({ version: 3, items: [{ productId: 1, quantity: 2 }] }));
+    service = await createService(false);
+    const product = createCatalogFixture()[0];
     const response = new Subject<Product[]>();
     const get = vi.spyOn(TestBed.inject(ApiService), 'get').mockReturnValue(response);
 

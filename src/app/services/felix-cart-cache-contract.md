@@ -8,7 +8,7 @@ The current persisted format is:
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "items": [
     { "productId": 1, "quantity": 2 }
   ]
@@ -32,6 +32,12 @@ getDraftStatus(): CartDraftStatus
 `markCatalogUnavailable()` preserves the draft without matching it to a catalog.
 `reconcileCatalog()` marks the catalog ready and reports missing products, zero
 stock, or quantities above current stock. Failed checkout must not call `clear()`.
+At runtime the cart observes `ProductService.catalogReady$` and `products$`;
+opening CartPage does not force catalog readiness. Version 1/2 drafts are still read.
+
+An unresolved checkout is stored in the same envelope as optional
+`checkoutAttempt` with its request ID, branch ID, and submitted item snapshots.
+The draft cannot be edited until that attempt is confirmed or definitively rejected.
 
 ## CatalogCache
 
@@ -57,6 +63,9 @@ CartPage calls:
 checkoutServer(items, branchId, requestId): Observable<ApiTransaction>
 ```
 
-The current source uses the agreed default `branchId = 1`. A selectable branch
-requires the shared branch fixture/provider from Jason or Willy before Felix can
-test a non-default branch without inventing data.
+CartPage loads active branches from `branches.php`. The selected branch and the
+persisted request ID are passed explicitly to checkout; retries after reload keep
+both values. Only a confirmed server result clears the draft.
+
+`CATALOG_CACHE` is registered in AppModule with the Dexie adapter. ProductService
+loads it at startup, refreshes from PHP, and updates it after successful mutations.
