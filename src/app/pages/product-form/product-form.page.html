@@ -113,7 +113,7 @@
     <ion-button type="button" expand="block" fill="outline"
       [disabled]="saving() || selectingPhoto()" (click)="selectPhoto()">
       <ion-icon slot="start" name="camera-outline"></ion-icon>
-      {{ selectingPhoto() ? 'Membuka kamera...' : 'Pilih / Ambil Foto' }}
+      {{ selectingPhoto() ? 'Membuka kamera...' : 'Ambil Foto' }}
     </ion-button>
     <div *ngIf="selectedImagePreview" class="photo-preview">
       <p>Preview foto produk</p>

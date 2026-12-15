@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router, RouterModule } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { Camera } from '@capacitor/camera';
+import { Camera, CameraDirection, CameraResultType, CameraSource } from '@capacitor/camera';
 import { ApiService } from '../../services/api.service';
 import { ProductService } from '../../services/product.service';
 
@@ -12,8 +12,9 @@ import { createCatalogFixture } from '../../../testing/catalog.fixture';
 
 vi.mock('@capacitor/camera', () => ({
   Camera: { getPhoto: vi.fn() },
-  CameraResultType: { DataUrl: 'dataUrl' },
-  CameraSource: { Prompt: 'PROMPT' },
+  CameraResultType: { Base64: 'base64' },
+  CameraSource: { Camera: 'CAMERA' },
+  CameraDirection: { Rear: 'REAR' },
 }));
 
 describe('ProductFormPage', () => {
@@ -82,6 +83,48 @@ describe('ProductFormPage', () => {
     await fixture.whenStable();
     expect(component.productForm.controls.name.value).toBe('Draft produk');
     expect(component.selectingPhoto()).toBe(false);
-    expect(fixture.nativeElement.textContent).toContain('Pemilihan foto dibatalkan');
+    expect(fixture.nativeElement.textContent).toContain('Pengambilan foto dibatalkan');
+  });
+
+  it('captures Base64 from the camera and builds the preview using the real format', async () => {
+    vi.mocked(Camera.getPhoto).mockResolvedValueOnce({ base64String: 'cG5n', format: 'png', saved: false });
+    await component.selectPhoto();
+    expect(Camera.getPhoto).toHaveBeenLastCalledWith(expect.objectContaining({
+      resultType: CameraResultType.Base64, source: CameraSource.Camera, direction: CameraDirection.Rear,
+    }));
+    expect(component.selectedPhotoDataUrl).toBe('data:image/png;base64,cG5n');
+    expect(component.selectedImagePreview).toBe('data:image/png;base64,cG5n');
+  });
+
+  it('keeps the previous photo and form values when permission is denied', async () => {
+    component.productForm.controls.name.setValue('Draft produk');
+    component.selectedPhotoDataUrl = 'data:image/png;base64,bGFtYQ==';
+    component.selectedImagePreview = component.selectedPhotoDataUrl;
+    vi.mocked(Camera.getPhoto).mockRejectedValueOnce(new Error('User denied access to camera'));
+    await component.selectPhoto();
+    await fixture.whenStable();
+    expect(component.productForm.controls.name.value).toBe('Draft produk');
+    expect(component.selectedPhotoDataUrl).toBe('data:image/png;base64,bGFtYQ==');
+    expect(fixture.nativeElement.textContent).toContain('Izin kamera ditolak');
+    expect(component.selectingPhoto()).toBe(false);
+  });
+
+  it('rejects unsupported photo formats without replacing a previous preview', async () => {
+    component.selectedImagePreview = 'foto-sebelumnya';
+    vi.mocked(Camera.getPhoto).mockResolvedValueOnce({ base64String: 'Z2lm', format: 'gif', saved: false });
+    await component.selectPhoto();
+    expect(component.photoError()).toContain('JPG, PNG, atau WebP');
+    expect(component.selectedImagePreview).toBe('foto-sebelumnya');
+  });
+
+  it('does not open another camera while a capture is already pending', async () => {
+    let resolvePhoto!: (photo: Awaited<ReturnType<typeof Camera.getPhoto>>) => void;
+    vi.mocked(Camera.getPhoto).mockClear().mockReturnValueOnce(new Promise(resolve => { resolvePhoto = resolve; }));
+    const capture = component.selectPhoto();
+    await component.selectPhoto();
+    expect(Camera.getPhoto).toHaveBeenCalledTimes(1);
+    resolvePhoto({ base64String: 'anBlZw==', format: 'jpeg', saved: false });
+    await capture;
+    expect(component.selectedPhotoDataUrl).toBe('data:image/jpeg;base64,anBlZw==');
   });
 });

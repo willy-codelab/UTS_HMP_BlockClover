@@ -4,6 +4,11 @@ Baseline: `main` pada `3d8ab0d`, setelah merge Jason, Felix, dan Dariel.
 Pemeriksaan kode dan browser desktop selesai. Penerimaan di HP belum selesai
 karena URL HTTPS belum tersedia.
 
+Pembaruan 15 Desember 2026: kekurangan D2/D3 Dariel sudah dilengkapi dan
+diverifikasi dengan 74 unit test serta pengujian browser tambahan. Rincian ada
+di [penyelesaian D2/D3](DARIEL_COMPLETION.md). Angka 61 tes di bawah merupakan
+hasil baseline integrasi sebelumnya.
+
 ## Sumber data setelah integrasi
 
 | Data | Sumber utama | Salinan lokal |

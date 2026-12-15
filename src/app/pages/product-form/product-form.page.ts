@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ProductPayload } from '../../models/product.model';
 import { ProductService } from '../../services/product.service';
 import { ApiService } from '../../services/api.service';
-import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { Camera, CameraDirection, CameraResultType, CameraSource } from '@capacitor/camera';
 import { firstValueFrom, timeout } from 'rxjs';
 
 @Component({
@@ -164,15 +164,38 @@ export class ProductFormPage implements OnInit {
         width: 1200,
         height: 1200,
         allowEditing: true,
-        resultType: CameraResultType.DataUrl,
-        source: CameraSource.Prompt,
+        resultType: CameraResultType.Base64,
+        source: CameraSource.Camera,
+        direction: CameraDirection.Rear,
         webUseInput: true,
       });
-      if (!photo.dataUrl) throw new Error('Data foto tidak tersedia.');
-      this.selectedPhotoDataUrl = photo.dataUrl;
-      this.selectedImagePreview = photo.dataUrl;
-    } catch {
-      this.photoError.set('Pemilihan foto dibatalkan atau tidak dapat diakses. Isian tetap tersimpan; coba lagi.');
+      if (!photo.base64String) {
+        this.photoError.set('Data foto tidak tersedia. Isian tetap tersimpan; ambil foto lagi.');
+        return;
+      }
+      const mimeTypes: Record<string, string> = {
+        jpeg: 'image/jpeg', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+      };
+      const mime = mimeTypes[photo.format?.toLowerCase()];
+      if (!mime) {
+        this.photoError.set('Format foto harus JPG, PNG, atau WebP. Isian tetap tersimpan; ambil foto lagi.');
+        return;
+      }
+      const dataUrl = `data:${mime};base64,${photo.base64String}`;
+      this.selectedPhotoDataUrl = dataUrl;
+      this.selectedImagePreview = dataUrl;
+    } catch (error) {
+      const detail = typeof error === 'object' && error !== null
+        ? error as { message?: unknown; code?: unknown; name?: unknown }
+        : {};
+      const reason = `${detail.code ?? ''} ${detail.name ?? ''} ${detail.message ?? ''}`;
+      if (/cancel|abort/i.test(reason)) {
+        this.photoError.set('Pengambilan foto dibatalkan. Isian dan foto sebelumnya tetap tersimpan.');
+      } else if (/denied|notallowed|not_allowed|permission_denied|restricted/i.test(reason)) {
+        this.photoError.set('Izin kamera ditolak. Aktifkan izin kamera di pengaturan browser atau perangkat lalu coba lagi.');
+      } else {
+        this.photoError.set('Kamera tidak dapat dibuka. Periksa kamera perangkat lalu coba lagi; isian tetap tersimpan.');
+      }
     } finally {
       this.selectingPhoto.set(false);
     }
