@@ -248,6 +248,10 @@ npm run build
 
 Hasil build dibuat di folder `www`.
 
+Untuk menguji hasil build dari HP melalui HTTPS sementara, jalankan
+`npm run preview` setelah build. Preview memerlukan login dan meneruskan API
+serta foto ke backend lokal. Ikuti [panduan pengujian HP](docs/HP_TESTING.md).
+
 ## Pengujian
 
 Jalankan unit test satu kali:
