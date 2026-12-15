@@ -34,6 +34,7 @@ MySQL. Gunakan port dan kredensial sesuai instalasi Laragon Anda. Contoh di
 bawah memakai port `3306` dan akun pengembangan lokal `root`.
 
 ```powershell
+powershell -NoProfile
 where.exe php
 php -m | Select-String '^pdo_mysql$'
 $env:SIMOBILE_DB_HOST = '127.0.0.1'
@@ -43,6 +44,7 @@ $env:SIMOBILE_DB_USER = 'root'
 $env:SIMOBILE_DB_PASSWORD = [System.Net.NetworkCredential]::new(
     '', (Read-Host 'Password MySQL Laragon' -AsSecureString)
 ).Password
+Set-Location -LiteralPath "C:\Users\LENOVO\OneDrive\Dokumen\Kuliah Willy\Semester 5\HMP\UTS NEW\SIMOBILE"
 php -S 127.0.0.1:8080 -t backend/public
 ```
 
@@ -71,18 +73,18 @@ Semua POST memakai `URLSearchParams` sebagai
 berisi contoh payload logis. Saat mengirim checkout, JSON-stringify field
 `items` sebelum memasukkannya ke `URLSearchParams`.
 
-| Pemilik | Metode dan endpoint | Field atau parameter | Respons sukses |
-| --- | --- | --- | --- |
-| Siap | GET `branches.php` | | `Branch[]` |
-| Dariel | GET `products.php` | | `Product[]` |
-| Dariel | GET `product_detail.php` | Query `id` numerik | `Product` |
-| Dariel | POST `new_product.php` | Kolom `ProductPayload` | `Product` |
-| Dariel | POST `update_product.php` | `id` dan kolom `ProductPayload` | `Product` |
-| Dariel | POST `delete_product.php` | `id` | `{ id }` dengan status 200 |
-| Dariel | POST `upload_image.php` | `base64` berupa data URL foto | `{ imageUrl }` |
-| Jason | GET `transactions.php` | | `ApiTransaction[]` dengan `lines[]` |
-| Jason | GET `transaction_detail.php` | Query `id` transaksi | `ApiTransaction` dengan `lines[]` |
-| Jason | POST `checkout.php` | `branchId`, `requestId`, `items` | `ApiTransaction` |
+| Pemilik | Metode dan endpoint          | Field atau parameter             | Respons sukses                      |
+| ------- | ---------------------------- | -------------------------------- | ----------------------------------- |
+| Siap    | GET `branches.php`           |                                  | `Branch[]`                          |
+| Dariel  | GET `products.php`           |                                  | `Product[]`                         |
+| Dariel  | GET `product_detail.php`     | Query `id` numerik               | `Product`                           |
+| Dariel  | POST `new_product.php`       | Kolom `ProductPayload`           | `Product`                           |
+| Dariel  | POST `update_product.php`    | `id` dan kolom `ProductPayload`  | `Product`                           |
+| Dariel  | POST `delete_product.php`    | `id`                             | `{ id }` dengan status 200          |
+| Dariel  | POST `upload_image.php`      | `base64` berupa data URL foto    | `{ imageUrl }`                      |
+| Jason   | GET `transactions.php`       |                                  | `ApiTransaction[]` dengan `lines[]` |
+| Jason   | GET `transaction_detail.php` | Query `id` transaksi             | `ApiTransaction` dengan `lines[]`   |
+| Jason   | POST `checkout.php`          | `branchId`, `requestId`, `items` | `ApiTransaction`                    |
 
 - **Respons.** JSON memakai camelCase dan angka asli. Katalog yang memang
   kosong mengembalikan `[]`. Error berbentuk `{ message }` dengan status

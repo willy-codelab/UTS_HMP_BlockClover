@@ -2,7 +2,9 @@
 
 Tanggal verifikasi: 15 Desember 2026. Kekurangan implementasi detail API (D2)
 dan kamera Base64 (D3) setelah merge PR Dariel sudah dilengkapi. Verifikasi
-PC lulus; pengujian kamera dan izin pada HP fisik masih menunggu URL HTTPS.
+PC lulus. Pengguna telah melaporkan pengujian kamera D3 di HP selesai dan
+pembacaan produk/foto pada dua perangkat fisik berhasil. Status HP ini berasal
+dari laporan pengguna, bukan pelaksanaan ulang oleh agen.
 
 ## Perubahan
 
@@ -58,9 +60,10 @@ proyek tidak diubah untuk pengaturan lingkungan pengujian ini.
 Log pengujian lokal tersimpan di `tmp/dariel-completion/` (diabaikan Git):
 `unit.log`, `build.log`, `lint.log`, `e2e.log`, dan `results.json`.
 
-## Acceptance HP yang masih menunggu
+## Skenario acceptance HP D3
 
-Gunakan PWA dari URL HTTPS yang dapat diakses HP setelah tersedia:
+Pengguna melaporkan pengujian HP D3 selesai pada 15 Desember 2026. Daftar
+berikut dipertahankan sebagai acuan pencatatan bukti pengujian:
 
 1. Buka tambah/edit produk, isi form, lalu tekan **Ambil Foto**. Pastikan
    kamera dapat dibuka, ambil foto, dan periksa preview.
@@ -75,5 +78,5 @@ Gunakan PWA dari URL HTTPS yang dapat diakses HP setelah tersedia:
    dan coba lagi. Form harus tetap tersedia; setelah upload berhasil, retry
    simpan memakai URL foto tersebut.
 
-Hasil PC tidak menggantikan pemeriksaan perangkat fisik di atas. Pengujian
-PWA/HP lainnya tetap mengikuti [checklist W4](W4_INTEGRATION.md).
+Pengujian PWA serta cache/reconnect pada HP masih mengikuti status terpisah
+di [checklist W4](W4_INTEGRATION.md).

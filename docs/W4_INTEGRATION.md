@@ -1,8 +1,9 @@
 # W4 - Integrasi akhir SIMOBILE UAS
 
 Baseline: `main` pada `3d8ab0d`, setelah merge Jason, Felix, dan Dariel.
-Pemeriksaan kode dan browser desktop selesai. Penerimaan di HP belum selesai
-karena URL HTTPS belum tersedia.
+Pemeriksaan kode dan browser desktop selesai. Pengujian kamera D3, peta/GPS
+W3, serta pembacaan produk/foto pada dua perangkat fisik dilaporkan berhasil
+oleh pengguna. Pengujian PWA dan cache/reconnect di HP masih perlu dikonfirmasi.
 
 Pembaruan 15 Desember 2026: kekurangan D2/D3 Dariel sudah dilengkapi dan
 diverifikasi dengan 74 unit test serta pengujian browser tambahan. Rincian ada
@@ -47,7 +48,7 @@ tidak boleh menimpa hasil mutasi dengan data lama.
 Verifikasi tambahan dari clone bersih, HTTPS lokal, retry saat API belum pulih,
 dua klien/dua cabang, histori setelah edit/hapus, dan restart PHP/MySQL sudah
 dilakukan. Rincian serta batas pengujiannya ada pada
-[verifikasi PWA dari PC](DESKTOP_VERIFICATION.md).
+[verifikasi PWA dari PC](../backend/DESKTOP_VERIFICATION.md).
 
 Skenario browser memakai build produksi, API PHP nyata, IndexedDB nyata,
 dan profil browser terpisah:
@@ -67,17 +68,28 @@ dan profil browser terpisah:
   Dua posisi simulasi memilih cabang terdekat yang berbeda. Tile gagal dan
   simulasi izin lokasi ditolak tetap menyisakan daftar cabang yang dapat dibaca.
 
-## Pemeriksaan yang masih menunggu HP/HTTPS
+## Hasil pengujian HP yang dilaporkan pengguna
 
-Belum ada URL HTTPS aplikasi. Hasil browser desktop dan posisi simulasi di atas
-tidak menggantikan pemeriksaan perangkat fisik berikut:
+Pembaruan 15 Desember 2026. Status berikut berasal dari konfirmasi pengguna,
+bukan pelaksanaan ulang oleh agen. Pengujian HP sudah dapat dilakukan melalui
+URL HTTPS tunnel sementara.
 
-1. Pasang PWA dari browser HP, lalu buka melalui ikon home screen; cek ikon
-   dan splash, relaunch offline, katalog cache, dan fallback tanpa katalog.
-2. Ambil foto melalui kamera HP, simpan, reload, dan cek dari perangkat kedua.
-   Uji batal, izin ditolak, gagal upload, dan retry tanpa kehilangan isian.
-3. Uji izin lokasi sebenarnya, dua cabang, marker, dan kondisi jaringan gagal
-   dari URL HTTPS pada HP.
+| Pemeriksaan | Status |
+| --- | --- |
+| Kamera D3 di HP | Dilaporkan selesai oleh pengguna |
+| Peta/GPS W3: izin sebenarnya, cabang terdekat, dua popup marker, izin ditolak/tile gagal | Dilaporkan berhasil oleh pengguna |
+| Dua perangkat fisik: produk dan foto dapat dibaca melalui URL yang sama | Dilaporkan berhasil oleh pengguna |
+
+## Pemeriksaan HP yang masih perlu dikonfirmasi
+
+1. W2: pasang PWA, buka melalui ikon home screen, cek nama/ikon/splash,
+   lalu tutup dan buka kembali saat offline.
+2. D4: katalog dan waktu cache tetap tampil saat offline; setelah perubahan
+   dari perangkat kedua, reconnect memperbarui UI dan IndexedDB otomatis.
+   Jika API masih gagal saat jaringan pulih, cache lama bertahan dan retry
+   otomatis berjalan sampai API pulih.
+3. W2: dengan aset PWA sudah tersedia tetapi snapshot katalog belum ada,
+   fallback `/offline` tampil dan aksi Coba Lagi bekerja.
 
 Setelah bukti perangkat ini tersedia, lanjutkan penutupan acceptance criteria
 serta dokumentasi/demo W5. Pengguna memilih fokus pada PWA; build APK tidak
