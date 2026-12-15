@@ -6,9 +6,6 @@ Proyek UTS ini dilanjutkan untuk UAS Hybrid Mobile Programming dengan API PHP/My
 katalog offline, PWA, kamera produk, dan peta cabang.
 
 Repository: [willy992/UTS_HMP_BlockClover](https://github.com/willy992/UTS_HMP_BlockClover).
-Target pengumpulan adalah PWA. Status pengujian dan bukti yang tersedia ada pada
-[rekap acceptance W5](docs/UAS_ACCEPTANCE.md). Seluruh skenario HP yang sebelumnya
-ditunda telah dilaporkan lulus oleh pengguna; lihat [hasil HP](docs/verification/HP_RESULTS.md).
 
 ## Panduan UAS
 
