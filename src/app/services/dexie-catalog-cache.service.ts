@@ -1,5 +1,5 @@
 import Dexie, { Table } from 'dexie';
-import { Service } from '@angular/core';
+import { Injectable } from '@angular/core';
 import { CatalogCache, CatalogSnapshot } from '../models/api.model';
 import { isProduct } from '../models/product.model';
 
@@ -21,7 +21,7 @@ class CatalogCacheDatabase extends Dexie {
   }
 }
 
-@Service()
+@Injectable({ providedIn: 'root' })
 export class DexieCatalogCacheService implements CatalogCache {
   private readonly database = new CatalogCacheDatabase();
   private readonly snapshots: CatalogSnapshotStore = this.database.snapshots;
