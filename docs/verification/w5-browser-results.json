@@ -1,0 +1,92 @@
+{
+  "sourceCommit": "e3f095d",
+  "testedAt": "2026-12-15T10:44:59.689Z",
+  "environment": "Windows PC; production www; isolated PHP/MySQL; local test HTTPS",
+  "limitations": [
+    "WebKit emulation is not a physical iPhone",
+    "No checkout or product mutations in this read-only route check",
+    "PWA installation, offline relaunch and HP reconnect/fallback remain pending"
+  ],
+  "browsers": [
+    {
+      "name": "Chrome",
+      "checks": [
+        {
+          "name": "Dashboard production route",
+          "status": "passed"
+        },
+        {
+          "name": "Products API, search and clear",
+          "status": "passed"
+        },
+        {
+          "name": "Detail uses product_detail.php and displays stock",
+          "status": "passed"
+        },
+        {
+          "name": "New product reactive form and camera action",
+          "status": "passed"
+        },
+        {
+          "name": "Transactions route empty state",
+          "status": "passed"
+        },
+        {
+          "name": "Sales report route summary",
+          "status": "passed"
+        },
+        {
+          "name": "Branches API, two markers and popup",
+          "status": "passed"
+        },
+        {
+          "name": "Drawer navigation to profile",
+          "status": "passed"
+        }
+      ],
+      "errors": [],
+      "version": "159.0.8154.58",
+      "status": "passed"
+    },
+    {
+      "name": "WebKit",
+      "checks": [
+        {
+          "name": "Dashboard production route",
+          "status": "passed"
+        },
+        {
+          "name": "Products API, search and clear",
+          "status": "passed"
+        },
+        {
+          "name": "Detail uses product_detail.php and displays stock",
+          "status": "passed"
+        },
+        {
+          "name": "New product reactive form and camera action",
+          "status": "passed"
+        },
+        {
+          "name": "Transactions route empty state",
+          "status": "passed"
+        },
+        {
+          "name": "Sales report route summary",
+          "status": "passed"
+        },
+        {
+          "name": "Branches API, two markers and popup",
+          "status": "passed"
+        },
+        {
+          "name": "Drawer navigation to profile",
+          "status": "passed"
+        }
+      ],
+      "errors": [],
+      "version": "26.5",
+      "status": "passed"
+    }
+  ]
+}

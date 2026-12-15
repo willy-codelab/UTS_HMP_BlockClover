@@ -3,6 +3,9 @@
 Source yang diuji: commit W4 `995961a`. Target pengujian adalah PWA, sesuai
 pilihan pengguna; build APK dan pengujian HP tidak termasuk tahap ini.
 
+Laporan ini mempertahankan hasil baseline tersebut. Status HP dan verifikasi
+yang lebih baru tercatat pada [rekap acceptance W5](UAS_ACCEPTANCE.md).
+
 ## Lingkungan dan batas pengujian
 
 - Clone baru dibuat dari commit lokal menggunakan `git clone --no-local

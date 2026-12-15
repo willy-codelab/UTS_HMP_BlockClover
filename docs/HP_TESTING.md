@@ -184,7 +184,7 @@ Pada tes upload gagal, tetap berada di form dan jangan reload; draft form belum 
 
 Pemilih kamera sistem dapat memiliki alur izin berbeda dari kamera browser. Jika tidak ada dialog izin yang dapat ditolak, catat **belum diuji**, bukan otomatis lulus.
 
-Catat perangkat, browser, tanggal, hasil setiap skenario, dan screenshot tanpa password. D3 baru diterima setelah bukti HP tersedia. Lihat juga [checklist penyelesaian Dariel](DARIEL_COMPLETION.md).
+Catat perangkat, browser, tanggal, hasil setiap skenario, dan screenshot tanpa password. D3 baru diterima setelah bukti HP tersedia. Lihat [hasil pengujian HP](verification/HP_RESULTS.md) dan [status acceptance terbaru](UAS_ACCEPTANCE.md).
 
 ## 8. Mengatasi kendala
 

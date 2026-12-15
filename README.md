@@ -5,12 +5,30 @@ SIMOBILE adalah aplikasi Point of Sale sederhana berbasis Ionic Angular. Aplikas
 Proyek UTS ini dilanjutkan untuk UAS Hybrid Mobile Programming dengan API PHP/MySQL,
 katalog offline, PWA, kamera produk, dan peta cabang.
 
+Repository: [willy992/UTS_HMP_BlockClover](https://github.com/willy992/UTS_HMP_BlockClover).
+Target pengumpulan adalah PWA. Status pengujian dan bukti yang tersedia ada pada
+[rekap acceptance W5](docs/UAS_ACCEPTANCE.md). Seluruh skenario HP yang sebelumnya
+ditunda telah dilaporkan lulus oleh pengguna; lihat [hasil HP](docs/verification/HP_RESULTS.md).
+
+## Panduan UAS
+
+| Kebutuhan                                   | Dokumen                                          |
+| ------------------------------------------- | ------------------------------------------------ |
+| Database, API PHP, dan kontrak endpoint     | [Backend](backend/README.md)                     |
+| Cloudflare, preview produksi, dan akses HP  | [Pengujian HP](docs/HP_TESTING.md)               |
+| Persiapan dan urutan demo kelompok 10 menit | [Panduan demo](docs/UAS_DEMO.md)                 |
+| kriteria UAS                                | [Rekap acceptance](docs/UAS_ACCEPTANCE.md)       |
+| Pengujian PC                                | [Verifikasi PC](docs/DESKTOP_VERIFICATION.md) |
+
 ## Teknologi
 
 - Ionic 9
 - Angular 22
 - TypeScript
 - Angular NgModule
+- PHP dengan PDO MySQL dan prepared statements
+- MySQL, Dexie/IndexedDB, Local Storage
+- Capacitor Camera, Angular service worker, dan Leaflet
 
 ## Fitur
 
@@ -84,6 +102,18 @@ katalog offline, PWA, kamera produk, dan peta cabang.
 - Animasi feedback pada keranjang.
 - Dukungan pengaturan `prefers-reduced-motion`.
 
+### PWA, offline, dan cabang
+
+- Manifest, ikon, splash, service worker produksi, dan halaman fallback offline.
+- Snapshot katalog IndexedDB dengan status offline dan waktu penyimpanan.
+- Refresh katalog otomatis saat koneksi kembali; cache bertahan jika API gagal,
+  lalu refresh dicoba ulang setiap 15 detik.
+- Peta dua cabang dari API, popup nama/alamat/jam, dan daftar cadangan saat tile gagal.
+- Lokasi perangkat untuk mengurutkan cabang berdasarkan jarak garis lurus.
+
+Logout pada menu adalah simulasi; aplikasi tidak menerapkan akun/role kasir.
+Login username/password pada preview HP melindungi akses server pengujian.
+
 ## Struktur Navigasi
 
 ### Tab utama
@@ -109,6 +139,8 @@ katalog offline, PWA, kamera produk, dan peta cabang.
 | Peringkat produk | `/top-products`                 |
 | Settings         | `/settings`                     |
 | About            | `/about`                        |
+| Cabang           | `/branches`                     |
+| Fallback offline | `/offline`                      |
 
 Nilai `:id` diganti dengan ID produk atau transaksi yang dipilih.
 
@@ -150,6 +182,8 @@ src/
 
 ## Pembagian Tugas
 
+### Pembagian tugas UTS
+
 | Anggota | Branch   | Tanggung jawab                                                                                                     |
 | ------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
 | Willy   | `main`   | Fondasi aplikasi, tabs, sidebar, profil, settings, about, tema, animasi, routing pusat, integrasi, dan dokumentasi |
@@ -157,13 +191,35 @@ src/
 | Felix   | `Felix`  | CartService, halaman keranjang, perhitungan total, konfirmasi transaksi, dan feedback cart                         |
 | Dariel  | `dariel` | Daftar produk, pencarian, detail produk, form tambah/edit produk, dan integrasi tombol beli                        |
 
+### Pembagian tugas UAS
+
+Pembagian berikut melanjutkan tanggung jawab UTS di atas, sesuai
+[Planning Final UAS](<output/pdf/UAS (planning)/SIMOBILE_Planning_Final_UAS_Lengkap.pdf>)
+halaman 7-10.
+
+| Anggota | Branch | Tanggung jawab UAS |
+| --- | --- | --- |
+| Willy | `main` | Audit baseline UTS; PM dan fondasi bersama berupa HttpClient, konfigurasi API, kontrak DTO/cache, serta skema/seed PHP-MySQL; shell dan routing pusat; PWA (manifest, ikon, splash, service worker, fallback offline); peta Leaflet dua cabang dan lokasi terdekat; integrasi/merge akhir; README backend/demo, bukti acceptance, dan pengujian lintas browser/perangkat. |
+| Jason | `Jason` | Endpoint checkout, riwayat, dan detail transaksi; checkout dalam transaksi database dengan rollback dan `requestId` untuk mencegah transaksi ganda; TransactionService async dan nested JSON `lines[]`; riwayat/detail, dashboard, laporan, serta laba berdasarkan snapshot harga; pengujian API dan pelaporan, serta kontrak checkout untuk Felix. |
+| Felix | `Felix` | Draft keranjang di Local Storage, pemulihan setelah katalog siap, validasi stok, subtotal/total, dan feedback; adapter IndexedDB/Dexie untuk snapshot katalog berversi beserta waktu cache; integrasi checkout API Jason, pilihan cabang, loading, pencegahan submit ganda, dan retry; mempertahankan draft saat gagal serta mengosongkannya setelah sukses; pengujian cart/cache dan serah terima adapter ke Dariel. |
+| Dariel | `dariel` | Endpoint REST API katalog dan CRUD produk dengan validasi server; ProductService, daftar/pencarian/detail, Reactive Forms tambah/edit, hapus, dan integrasi beli; Capacitor Camera, preview, upload Base64, serta penyimpanan URL foto; integrasi adapter Dexie Felix, status offline/waktu cache, refresh otomatis saat reconnect, dan retry jika API belum siap; pengujian CRUD serta kamera di HP. |
+
+Koordinasi UAS: Jason menyediakan kontrak checkout untuk Felix, Felix menyediakan
+adapter cache untuk Dariel, dan Dariel menghubungkan cache serta refresh katalog.
+Willy menangani konfigurasi bersama, dependensi, route pusat, dan merge ke `main`
+dengan urutan Jason, Felix, lalu Dariel. Preferensi tema tetap menjadi bagian
+Willy, sedangkan draft keranjang menjadi bagian Felix.
+
 ## Persyaratan
 
 Pastikan komputer sudah memiliki:
 
 - Git
-- Node.js
-- npm
+- Node.js yang memenuhi dependency Angular 22: `^22.22.3 || ^24.15.0 || >=26.0.0`.
+  Lingkungan pengujian menggunakan Node `24.22.0` beserta npm.
+- PHP 8.1+ dengan ekstensi `pdo_mysql`.
+- MySQL 8.0.16+; konfigurasi lokal diuji dengan MySQL 8.0.30 melalui Laragon.
+- Browser PC dan HP untuk demo PWA; akses HTTPS diperlukan untuk pengujian HP.
 
 Periksa instalasi:
 
@@ -175,16 +231,10 @@ npm --version
 
 ## Instalasi
 
-Install Ionic CLI Global:
-
-```bash
-npm install -g @ionic/cli
-```
-
 Clone repository:
 
 ```bash
-git clone https://github.com/willy-codelab/UTS_HMP_BlockClover.git
+git clone https://github.com/willy992/UTS_HMP_BlockClover.git
 ```
 
 Masuk ke folder proyek:
@@ -196,8 +246,16 @@ cd UTS_HMP_BlockClover
 Install dependency:
 
 ```bash
-npm install
+npm ci
 ```
+
+CLI Angular proyek sudah tersedia melalui npm scripts. Untuk generator halaman
+Ionic, CLI dapat dipanggil dengan `npx ionic` saat diperlukan.
+
+Siapkan database `simobile` melalui phpMyAdmin: impor
+[schema.sql](backend/database/schema.sql), lalu [seed.sql](backend/database/seed.sql)
+sesuai [panduan backend](backend/README.md). Gunakan konfigurasi database lokal
+melalui environment variable; kredensial tidak dimasukkan ke source.
 
 ## Menjalankan Aplikasi
 
@@ -208,6 +266,14 @@ lain untuk development server dengan proxy API:
 npm start
 ```
 
+Buka `http://localhost:4200/tabs/dashboard`. Uji
+`http://localhost:4200/api/products.php` untuk memastikan proxy bekerja.
+Development server meneruskan `/api/**` dan `/uploads/**` ke
+`http://127.0.0.1:8080` sesuai [proxy.conf.json](proxy.conf.json).
+Base API pada environment development dan produksi adalah `/api`.
+Preview produksi melayani `www` beserta proxy API dan foto dari origin yang
+sama; file foto tetap tersimpan di backend.
+
 Tekan `Ctrl + C` untuk menghentikan development server.
 
 ## Alur Penggunaan
@@ -217,7 +283,7 @@ Tekan `Ctrl + C` untuk menghentikan development server.
 3. Tekan **Tambah ke Keranjang** pada kartu produk atau buka detail produk.
 4. Periksa badge jumlah barang pada tombol keranjang.
 5. Buka halaman **Keranjang** dari tombol pada halaman produk.
-6. Atur quantity sesuai kebutuhan.
+6. Atur quantity sesuai kebutuhan dan pilih cabang checkout.
 7. Tekan **Konfirmasi Transaksi**.
 8. Buka tab **Transaksi** untuk melihat transaksi yang dibuat.
 9. Tekan transaksi untuk membuka detailnya.
@@ -251,6 +317,8 @@ Hasil build dibuat di folder `www`.
 Untuk menguji hasil build dari HP melalui HTTPS sementara, jalankan
 `npm run preview` setelah build. Preview memerlukan login dan meneruskan API
 serta foto ke backend lokal. Ikuti [panduan pengujian HP](docs/HP_TESTING.md).
+Password preview dibuat acak pada setiap proses; gunakan password yang dicetak
+terminal dan URL tunnel sesi tersebut.
 
 ## Pengujian
 
@@ -265,6 +333,14 @@ Jalankan pemeriksaan lint:
 ```bash
 npm run lint
 ```
+
+Build produksi, lint, dan 74 unit test pada 19 file telah lulus pada verifikasi
+D2/D3. Verifikasi clone awal menggunakan 61 tes; kedua hasil berasal dari tahap
+yang berbeda. Hasil lintas browser W5 serta batas pengujiannya tersedia pada
+[rekap acceptance](docs/UAS_ACCEPTANCE.md). Perubahan W5 berupa dokumentasi;
+hasil build/unit test historis tidak ditulis ulang sebagai pengujian baru.
+
+Panduan demo dan persiapan tes lisan tersedia di [UAS_DEMO.md](docs/UAS_DEMO.md).
 
 ## Penyimpanan Lokal
 
