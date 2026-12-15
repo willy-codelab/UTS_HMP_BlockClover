@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { ProductService } from './product.service';
 import { ApiService } from './api.service';
 import { CATALOG_CACHE } from './catalog-cache.token';
-import { of, Subject, throwError } from 'rxjs';
+import { firstValueFrom, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { createCatalogFixture } from '../../testing/catalog.fixture';
 import { Product } from '../models/product.model';
@@ -102,5 +102,44 @@ describe('ProductService', () => {
     await Promise.all([refresh, deletion]);
     expect(service.getById(1)).toBeUndefined();
     expect(cache.replace).toHaveBeenLastCalledWith(expect.objectContaining({ products: products.filter(product => product.id !== 1) }));
+  });
+
+  it('fetches a typed detail by route ID and updates the catalog snapshot', async () => {
+    const products = createCatalogFixture();
+    const cache = { read: vi.fn().mockResolvedValue(undefined), replace: vi.fn().mockResolvedValue(undefined) };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: CATALOG_CACHE, useValue: cache }] });
+    service = TestBed.inject(ProductService);
+    const remote = { ...products[0], stock: 2, sellingPrice: 80000 };
+    const get = vi.spyOn(TestBed.inject(ApiService), 'get').mockReturnValueOnce(of(products)).mockReturnValueOnce(of(remote));
+    await service.initialize();
+    expect(await firstValueFrom(service.getByIdFromServer(1))).toEqual(remote);
+    expect(get).toHaveBeenLastCalledWith('product_detail.php', { id: 1 });
+    expect(service.getById(1)?.stock).toBe(2);
+    expect(cache.replace).toHaveBeenLastCalledWith(expect.objectContaining({ products: expect.arrayContaining([remote]) }));
+  });
+
+  it('does not cache a detail response for a different product ID', async () => {
+    vi.spyOn(TestBed.inject(ApiService), 'get').mockReturnValue(of(createCatalogFixture()[1]));
+    await expect(firstValueFrom(service.getByIdFromServer(1))).rejects.toThrow('tidak valid');
+    expect(service.getAll()).toEqual([]);
+  });
+
+  it('does not restore a deleted product from an older detail request', async () => {
+    const products = createCatalogFixture();
+    const response = new Subject<Product>();
+    const get = vi.spyOn(TestBed.inject(ApiService), 'get')
+      .mockReturnValueOnce(of(products)).mockReturnValueOnce(response)
+      .mockReturnValue(of(products.filter(product => product.id !== 1)));
+    vi.spyOn(TestBed.inject(ApiService), 'post').mockReturnValue(of({ id: 1 }));
+    await service.initialize();
+    const detail = firstValueFrom(service.getByIdFromServer(1));
+    const rejection = expect(detail).rejects.toMatchObject({ status: 404 });
+    await service.deleteFromApi(1);
+    response.next(products[0]);
+    response.complete();
+    await rejection;
+    expect(service.getById(1)).toBeUndefined();
+    expect(get).toHaveBeenCalledWith('product_detail.php', { id: 1 });
   });
 });

@@ -23,9 +23,12 @@
 </ion-header>
 
 <ion-content [fullscreen]="true">
-  <ion-progress-bar *ngIf="deleting()" type="indeterminate"></ion-progress-bar>
+  <ion-progress-bar *ngIf="loading() || deleting()" type="indeterminate"></ion-progress-bar>
+  <p class="ion-padding" role="status" *ngIf="loading()">Memuat detail produk...</p>
+  <p class="ion-padding" role="alert" *ngIf="loadError()">{{ loadError() }}</p>
+  <ion-button *ngIf="loadError()" (click)="loadProduct()" [disabled]="loading()">Coba Lagi</ion-button>
   <p class="ion-padding" role="alert" *ngIf="deleteError()">{{ deleteError() }}</p>
-  <ng-container *ngIf="product as item; else notFound">
+  <ng-container *ngIf="product as item; else noProduct">
     <div class="product-image">
       <img
         [src]="productImageUrl"
@@ -48,7 +51,7 @@
 
         <ion-button
           expand="block"
-          [disabled]="item.stock <= 0"
+          [disabled]="loading() || item.stock <= 0"
           (click)="requestPurchase()"
         >
           {{ item.stock > 0 ? 'Beli' : 'Stok Habis' }}
@@ -58,6 +61,7 @@
           expand="block"
           fill="outline"
           [routerLink]="['/product', item.id, 'edit']"
+          [disabled]="loading() || usingCached()"
         >
           Edit Produk
         </ion-button>
@@ -65,7 +69,7 @@
         <ion-button
           expand="block"
           color="danger"
-          [disabled]="deleting()"
+          [disabled]="loading() || deleting() || usingCached()"
           (click)="confirmDelete()"
         >
           Hapus Produk
@@ -74,11 +78,15 @@
     </ion-card>
   </ng-container>
 
-  <ng-template #notFound>
-    <div class="not-found">
+  <ng-template #noProduct>
+    <div class="not-found" *ngIf="!loading() && notFound()">
       <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
       <h2>Produk tidak ditemukan</h2>
       <p>ID produk tidak valid atau produknya sudah tidak tersedia.</p>
+      <ion-button routerLink="/tabs/products">Kembali ke Produk</ion-button>
+    </div>
+    <div class="not-found" *ngIf="!loading() && !notFound()">
+      <h2>Detail produk belum tersedia</h2>
       <ion-button routerLink="/tabs/products">Kembali ke Produk</ion-button>
     </div>
   </ng-template>

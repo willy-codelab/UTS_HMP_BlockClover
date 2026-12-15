@@ -1,5 +1,6 @@
 import { inject, OnDestroy, Service, signal } from '@angular/core';
-import { BehaviorSubject, firstValueFrom, timeout } from 'rxjs';
+import { BehaviorSubject, concatMap, defer, firstValueFrom, Observable, timeout } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Product, ProductPayload, isProduct } from '../models/product.model';
 import { ApiService } from './api.service';
 import { CATALOG_CACHE } from './catalog-cache.token';
@@ -20,6 +21,7 @@ export class ProductService implements OnDestroy {
     private initialized = false;
     private destroyed = false;
     private revision = 0;
+    private readonly mutationRevisions = new Map<number, number>();
     private readonly onOnline = () => { this.offline.set(false); void this.refresh(); };
     private readonly onOffline = () => { this.offline.set(true); };
     private products: Product[] = [];
@@ -106,6 +108,7 @@ export class ProductService implements OnDestroy {
         const result = await firstValueFrom(this.api.post<{ id: number }>('delete_product.php', fields).pipe(timeout(15000)));
         if (result.id !== id) throw new Error('Respons hapus produk tidak valid.');
         this.revision++;
+        this.mutationRevisions.set(id, this.revision);
         this.products = this.products.filter(product => product.id !== id);
         this.publishProducts();
         await this.cacheCurrentCatalog();
@@ -127,6 +130,32 @@ export class ProductService implements OnDestroy {
         const product = this.products.find(item => item.id === id);
 
         return product ? { ...product } : undefined;
+    }
+
+    getByIdFromServer(id: number): Observable<Product> {
+        return defer(() => {
+            const mutation = this.mutationRevisions.get(id);
+            return this.api.get<unknown>('product_detail.php', { id }).pipe(
+            timeout(15000),
+            concatMap(async value => {
+                if (!isProduct(value) || value.id !== id) {
+                    throw new Error('Respons detail produk tidak valid.');
+                }
+                if (mutation !== this.mutationRevisions.get(id)) {
+                    const current = this.getById(id);
+                    if (current) return current;
+                    throw new HttpErrorResponse({ status: 404, error: { message: 'Produk sudah dihapus.' } });
+                }
+                // Keep cart prices/stock and the offline snapshot consistent with the detail.
+                this.revision++;
+                this.products = [...this.products.filter(product => product.id !== id), { ...value }]
+                    .sort((first, second) => first.id - second.id);
+                this.publishProducts();
+                await this.cacheCurrentCatalog();
+                return { ...value };
+            }),
+            );
+        });
     }
 
     //get total produk yg avail
@@ -168,6 +197,7 @@ export class ProductService implements OnDestroy {
         const product = await firstValueFrom(this.api.post<Product>(endpoint, fields).pipe(timeout(15000)));
         if (!isProduct(product)) throw new Error('Respons produk server tidak valid.');
         this.revision++;
+        this.mutationRevisions.set(product.id, this.revision);
         this.products = [...this.products.filter(item => item.id !== product.id), product].sort((a, b) => a.id - b.id);
         this.publishProducts();
         await this.cacheCurrentCatalog();
